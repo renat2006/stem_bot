@@ -16,6 +16,7 @@ export {
 export { Badge } from "./badge.js";
 export { Button } from "./button.js";
 export { ConfirmButton } from "./confirm-button.js";
+export { Dice3D, type Dice3DProps } from "./dice-3d.js";
 export type { IconName } from "./icon.js";
 export { Icon } from "./icon.js";
 export {

@@ -10,6 +10,8 @@ import { DomainError } from "../shared/errors.js";
 import type { Identity } from "../shared/identity.js";
 import { runtime, setRuntime } from "../shared/runtime.js";
 import {
+  adminResolveBoardChoice,
+  adminRollDice,
   applyParetoFix,
   applyQuickFix,
   applyTurn,
@@ -47,10 +49,12 @@ import {
   proposeCard,
   requestCaptaincy,
   resolveProposal,
+  rollTeamDice,
   runDiagnosisProbe,
   saveTransferNote,
   submitDiagnosisVerdict,
   submitProgramOrder,
+  submitTeamBoardChoice,
   undoLastPurchase,
 } from "./team/service.js";
 
@@ -710,5 +714,71 @@ describe("CU playtest v2: captaincy transfer, warehouse decay, restock & board s
     const rules = buildRules(evtRow, false);
     expect(rules.template.boardCells).toHaveLength(16);
     expect(rules.template.boardCells.slice(0, 6).some((c) => c.label === "Болото")).toBe(false);
+  });
+
+  it("runs full digital board mode: captain dice roll, Pit-Stop free card, Swamp buyoff, projector lastDiceRoll, and phase finish", async () => {
+    await selectBoardVariant(opts(admin), { variantId: "more-workshop-early" });
+    await updateFeatures(opts(admin), {
+      digitalBoardMode: true,
+      allowBuyoff: true,
+    });
+    await rewardTeams(opts(admin), {
+      teamIds: [v2TeamA],
+      amount: 10,
+      reason: "Запас на тесты цифрового поля",
+    });
+    await setPhase(opts(admin), { phase: "turn" });
+
+    await expect(rollTeamDice(opts(memA))).rejects.toThrow("капитан");
+
+    const pitRoll = await adminRollDice(opts(admin), { teamId: v2TeamA, forcedDice: 2 });
+    expect(pitRoll.turn?.toBoardPos).toBe(3);
+    expect(pitRoll.turn?.cellLabel).toBe("Пит-стоп");
+    expect(pitRoll.turn?.status).toBe("awaiting_pitstop");
+    expect((pitRoll.turn?.offeredCardIds.length ?? 0) > 0).toBe(true);
+
+    await expect(rollTeamDice(opts(capA))).rejects.toThrow("уже бросила кубик");
+
+    const freeCardId = must(pitRoll.turn?.offeredCardIds[0], "pitStopCard");
+    const resolvedPit = await submitTeamBoardChoice(opts(capA), {
+      type: "pitstop",
+      cardId: freeCardId,
+    });
+    expect(resolvedPit.status).toBe("resolved");
+    expect(resolvedPit.chosenCardIds).toEqual([freeCardId]);
+
+    const projectorState = await buildLiveState(handle.db, eventId);
+    expect(projectorState.gameState.lastDiceRoll?.teamId).toBe(v2TeamA);
+    expect(projectorState.gameState.lastDiceRoll?.dice).toBe(2);
+    expect(projectorState.gameState.lastDiceRoll?.toBoardPos).toBe(3);
+
+    await applyTurn(opts(admin));
+    const summaryState = await buildLiveState(handle.db, eventId, capA);
+    expect(summaryState.gameState.currentPhase).toBe("summary");
+
+    await nextDay(opts(admin));
+    const resetState = await buildLiveState(handle.db, eventId, capA);
+    expect(resetState.gameState.lastDiceRoll ?? null).toBeNull();
+    expect(resetState.teams.find((t) => t.id === v2TeamA)?.roundState?.digitalTurn ?? null).toBeNull();
+
+    await setPhase(opts(admin), { phase: "turn" });
+    const swampRoll = await adminRollDice(opts(admin), { teamId: v2TeamA, forcedDice: 5 });
+    expect(swampRoll.turn?.toBoardPos).toBe(8);
+    expect(swampRoll.turn?.cellLabel).toBe("Болото");
+    if (swampRoll.turn?.status === "awaiting_buyoff") {
+      const boughtOff = await adminResolveBoardChoice(opts(admin), {
+        teamId: v2TeamA,
+        choice: { type: "buyoff", useBuyoff: true },
+      });
+      expect(boughtOff.turn.status).toBe("resolved");
+      expect(boughtOff.turn.passed).toBe(true);
+    }
+
+    await applyTurn(opts(admin));
+    await nextDay(opts(admin));
+    await setPhase(opts(admin), { phase: "turn" });
+    const liveCapRoll = await rollTeamDice(opts(capA));
+    expect(liveCapRoll.dice).toBeGreaterThanOrEqual(1);
+    expect(liveCapRoll.dice).toBeLessThanOrEqual(6);
   });
 });

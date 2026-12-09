@@ -179,3 +179,118 @@ test("CU Playtest v2: плашка команды и статов, 1 экз. н�
   await memCtx.close();
   await teamBCtx.close();
 });
+
+test("Цифровое 3D-поле и кубик: бросок капитана в боте, Пит-стоп, пульт ведущего и живой экран 16:9", async ({
+  browser,
+  request,
+}) => {
+  const adminHeaders = { "X-Dev-User": "1", "X-Dev-Surface": "admin" };
+  const reset = await request.post("/api/admin/reset", {
+    headers: adminHeaders,
+    data: { templateId: "rover-sprint-cu", demoTeams: true },
+  });
+  expect(reset.ok()).toBe(true);
+
+  const patchRes = await request.patch("/api/admin/features", {
+    headers: adminHeaders,
+    data: { digitalBoardMode: true },
+  });
+  expect(patchRes.ok()).toBe(true);
+
+  const initial = await (await request.get("/api/game/state", { headers: adminHeaders })).json();
+  const [teamA, teamB] = initial.teams;
+
+  await request.post("/api/admin/reward", {
+    headers: adminHeaders,
+    data: { teamIds: [teamA.id, teamB.id], amount: 12, reason: "Тест цифрового поля" },
+  });
+
+  const capCtx = await browser.newContext({
+    viewport: { width: 375, height: 812 },
+    deviceScaleFactor: 2,
+  });
+  const capPage = await capCtx.newPage();
+  await capPage.goto(`/?as=501:Катя&join=${encodeURIComponent(teamA.joinCode)}`);
+  await capPage.getByRole("button", { name: "Присоединиться к команде" }).click();
+  await capPage.getByRole("button", { name: "Пропустить" }).click();
+
+  const projectorCtx = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 1,
+  });
+  const projectorPage = await projectorCtx.newPage();
+  await projectorPage.goto("/?view=projector");
+  await expect(projectorPage.getByText("Цифровой 3D-режим")).toBeVisible();
+
+  const adminCtx = await browser.newContext({
+    viewport: { width: 1280, height: 860 },
+    deviceScaleFactor: 2,
+  });
+  const adminPage = await adminCtx.newPage();
+  await adminPage.goto("/?as=1:Ведущий&surface=admin");
+
+  await request.post("/api/admin/phase", {
+    headers: adminHeaders,
+    data: { phase: "turn" },
+  });
+
+  await expect(capPage.getByRole("button", { name: "Бросить кубик" })).toBeVisible();
+  await expect(adminPage.getByRole("button", { name: "Цифровой кубик" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await request.post("/api/admin/roll-dice", {
+    headers: adminHeaders,
+    data: { teamId: teamB.id, forcedDice: 2 },
+  });
+  await request.post("/api/admin/board-choice", {
+    headers: adminHeaders,
+    data: { teamId: teamB.id, choice: { type: "pitstop", cardId: null } },
+  });
+
+  await capPage.getByRole("button", { name: "Бросить кубик" }).click();
+  await expect(capPage.getByText(/Выпало [1-6]/)).toBeVisible();
+
+  await capPage.waitForTimeout(1100);
+  await capPage.screenshot({ path: `${ARTIFACT_DIR}/digital_3d_player_turn_375.png` });
+
+  const pitstopGrab = capPage.getByRole("button", { name: "Забрать бесплатно" }).first();
+  if (await pitstopGrab.isVisible()) {
+    await pitstopGrab.click();
+  }
+  const buyoffBtn = capPage.getByRole("button", { name: /Откупиться за/ });
+  if (await buyoffBtn.isVisible()) {
+    await buyoffBtn.click();
+  }
+  const keepBuildBtn = capPage.getByRole("button", { name: "Оставить сборку" });
+  if (await keepBuildBtn.isVisible()) {
+    await keepBuildBtn.click();
+  }
+
+  await expect(capPage.getByText(/Ход зафиксирован/)).toBeVisible();
+
+  await capPage.getByLabel("Нижняя панель игрока").getByRole("button", { name: "Поле" }).click();
+  await expect(capPage.locator(".tabletop-spotlight")).toBeVisible();
+  await capPage.evaluate(() => {
+    localStorage.setItem("color-scheme", "dark");
+    window.dispatchEvent(new Event("storage"));
+  });
+  await capPage.waitForTimeout(400);
+  await capPage.screenshot({ path: `${ARTIFACT_DIR}/digital_3d_player_board_375_dark.png` });
+
+  await expect(projectorPage.getByText(/Арена бросков/)).toBeVisible();
+  await expect(projectorPage.locator(".tabletop-spotlight")).toBeVisible();
+  await projectorPage.waitForTimeout(900);
+  await projectorPage.screenshot({ path: `${ARTIFACT_DIR}/digital_3d_projector_1920.png` });
+
+  await expect(adminPage.getByRole("button", { name: "Завершить ход и подвести итоги" })).toBeEnabled();
+  await adminPage.screenshot({ path: `${ARTIFACT_DIR}/digital_3d_admin_turn_1280.png` });
+
+  await adminPage.getByRole("button", { name: "Завершить ход и подвести итоги" }).click();
+  await expect(adminPage.getByRole("heading", { name: "Разбор итогов" })).toBeVisible();
+
+  await capCtx.close();
+  await projectorCtx.close();
+  await adminCtx.close();
+});

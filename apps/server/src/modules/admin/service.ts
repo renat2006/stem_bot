@@ -16,6 +16,7 @@ import {
   evaluateMissionOutcome,
   evaluateOpenMilestones,
   type FeatureFlags,
+  type LastDiceRollEvent,
   type LoreBriefing,
   type MarketGenerationInput,
   type QuickFixKind,
@@ -54,6 +55,12 @@ import { currentEventId } from "../../shared/route-context.js";
 import { type DispatchReport, runtime } from "../../shared/runtime.js";
 import { generateLoreWithAi, generateMarketCardsWithAi } from "../ai/service.js";
 import { requireTeam } from "../event/access.js";
+import {
+  type DigitalBoardChoiceInput,
+  executeDigitalDiceRoll,
+  finishDigitalTurnPhase,
+  resolveDigitalBoardChoice,
+} from "../event/digital-turn.js";
 import { type MutationOptions, mutateEvent } from "../event/mutation.js";
 import { newTeamValues, resetEventContent } from "../event/seed.js";
 import { normalizeTemplate, toTeam } from "../event/snapshot.js";
@@ -211,6 +218,7 @@ export function nextDay(options: MutationOptions, expectedDay?: number) {
             diagnosisSubmitted: false,
             lastRoundPoints: 0,
             transferNote: "",
+            digitalTurn: null,
           },
         })
         .where(eq(teams.id, row.id));
@@ -273,6 +281,7 @@ export function nextDay(options: MutationOptions, expectedDay?: number) {
           revealedConditionId: null,
           blindEndsAt: null,
           lastRewardBatch: null,
+          lastDiceRoll: null,
           baseBoardCells: baseBoardCells ?? undefined,
           dynamicThresholdNote,
         },
@@ -303,6 +312,23 @@ export function applyTurn(
     const day = ctx.event.currentDay;
     if (input?.expectedDay !== undefined && input.expectedDay !== day)
       throw new DomainError("День уже сменился. Проверьте текущий этап.", 409);
+
+    const template = normalizeTemplate(ctx.event.template);
+    const physical = usesPhysicalBoard(template, resolveDayEngine(template, day));
+    const hasManualBoardPositions = Boolean(
+      input?.boardPositions && Object.keys(input.boardPositions).length > 0,
+    );
+
+    if (physical && template.features.digitalBoardMode && !hasManualBoardPositions) {
+      if (ctx.event.currentPhase === "summary") {
+        return { teams: 0 };
+      }
+      if (ctx.event.currentPhase !== "turn") {
+        throw new DomainError("Сначала закройте магазин и откройте ход на поле", 409);
+      }
+      return finishDigitalTurnPhase(ctx);
+    }
+
     const [shiftStart] = await ctx.tx
       .select({ version: ledger.version })
       .from(ledger)
@@ -332,14 +358,13 @@ export function applyTurn(
       return { teams: 0 };
     }
 
-    const template = normalizeTemplate(ctx.event.template);
     const rows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
     const leaderPos = rows.reduce((max, r) => Math.max(max, r.trackPosition), 1);
-    const physical = usesPhysicalBoard(template, resolveDayEngine(template, day));
     if (physical && ctx.event.currentPhase !== "turn")
       throw new DomainError("Сначала закройте магазин и откройте ход на поле", 409);
     if (physical && rows.length === 0) throw new DomainError("Добавьте команды перед ходом", 409);
     const buyoffSet = new Set(input?.buyoffTeamIds ?? []);
+    let latestRoll: LastDiceRollEvent | null = ctx.event.roundState?.lastDiceRoll ?? null;
 
     for (const row of rows) {
       const cell = physical
@@ -363,6 +388,30 @@ export function applyTurn(
           currency: outcome.nextCurrency,
         })
         .where(eq(teams.id, row.id));
+
+      if (cell) {
+        const totalCells = Math.max(1, template.boardCells.length);
+        const inferredSteps = (cell.position - row.boardPosition + totalCells) % totalCells || 1;
+        latestRoll = {
+          rollId: `roll-${randomUUID()}`,
+          day,
+          teamId: row.id,
+          teamName: row.name,
+          monogram: row.monogram,
+          dice: Math.min(6, Math.max(1, inferredSteps)),
+          fromBoardPos: row.boardPosition,
+          toBoardPos: cell.position,
+          fromTrackPos: row.trackPosition,
+          toTrackPos: outcome.nextTrackPosition,
+          cellLabel: cell.label,
+          cellType: cell.type,
+          currencyDelta: outcome.currencyDelta,
+          passed: outcome.passed,
+          status: "resolved",
+          summary: `${cell.label} (кл. ${cell.position}): Спираль ${row.trackPosition} → ${outcome.nextTrackPosition}`,
+          rolledAt: new Date().toISOString(),
+        };
+      }
 
       ctx.log({
         teamId: row.id,
@@ -399,7 +448,14 @@ export function applyTurn(
     }
     await ctx.tx
       .update(events)
-      .set({ currentPhase: "summary", phaseEndsAt: null })
+      .set({
+        currentPhase: "summary",
+        phaseEndsAt: null,
+        roundState: {
+          ...(ctx.event.roundState ?? {}),
+          lastDiceRoll: latestRoll,
+        },
+      })
       .where(eq(events.id, ctx.event.id));
     ctx.log({ kind: "phase", data: { phase: "summary" } });
     return { teams: rows.length };
@@ -1649,4 +1705,33 @@ export async function broadcastMessage(
     : { attempted: 0, delivered: 0, blocked: 0, teams: 0 };
 
   return { report, targetLabel: meta.targetLabel };
+}
+
+export function adminRollDice(options: MutationOptions, input?: { teamId?: string; forcedDice?: number }) {
+  return mutateEvent(options, async (ctx) => {
+    if (input?.teamId && input.teamId !== "all") {
+      const turn = await executeDigitalDiceRoll(ctx, input.teamId, input.forcedDice);
+      return { rolled: 1, turn };
+    }
+    const day = ctx.event.currentDay;
+    const rows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
+    let rolled = 0;
+    for (const row of rows) {
+      const parsed = TeamRoundStateSchema.parse(row.roundState ?? {});
+      if (parsed.digitalTurn && parsed.digitalTurn.day === day) continue;
+      await executeDigitalDiceRoll(ctx, row.id);
+      rolled += 1;
+    }
+    return { rolled };
+  });
+}
+
+export function adminResolveBoardChoice(
+  options: MutationOptions,
+  input: { teamId: string; choice: DigitalBoardChoiceInput },
+) {
+  return mutateEvent(options, async (ctx) => {
+    const turn = await resolveDigitalBoardChoice(ctx, input.teamId, input.choice);
+    return { turn };
+  });
 }

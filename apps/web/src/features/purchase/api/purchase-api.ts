@@ -38,3 +38,13 @@ export const submitDiagnosisVerdict = (hypothesisId: string) =>
 export const saveTransferNote = (note: string) => postJson<LiveState>("/api/team/transfer-note", { note });
 
 export const requestCaptaincy = () => postJson<LiveState>("/api/team/request-captain", {});
+
+export type DigitalBoardChoicePayload =
+  | { type: "buyoff"; useBuyoff: boolean; dropSlotId?: string }
+  | { type: "pitstop"; cardId: string | null }
+  | { type: "upgrade"; cardIds: string[] };
+
+export const rollTeamDice = () => postJson<LiveState>("/api/team/roll-dice", {});
+
+export const submitTeamBoardChoice = (choice: DigitalBoardChoicePayload) =>
+  postJson<LiveState>("/api/team/board-choice", choice);

@@ -1,6 +1,32 @@
-import { type GameTemplate, resolveBoardTurn, type StatDefinition, type Team } from "@stem/shared";
-import { Award, Check, CloudLightning, Compass, Gauge, Package, ShieldAlert, Sun, Zap } from "lucide-react";
-import { useId, useState } from "react";
+import {
+  computeBoardRingPath,
+  type GameTemplate,
+  type LastDiceRollEvent,
+  resolveBoardTurn,
+  type StatDefinition,
+  type Team,
+} from "@stem/shared";
+import {
+  Award,
+  Check,
+  CloudLightning,
+  Compass,
+  Flag,
+  Gauge,
+  Layers,
+  Package,
+  RefreshCw,
+  ShieldAlert,
+  Sun,
+  TriangleAlert,
+  Trophy,
+  Waves,
+  Wrench,
+  Zap,
+} from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMotionEnabled } from "../lib/preferences.js";
+import { Dice3D } from "./dice-3d.js";
 
 export function Mark({ kind }: { kind: "team" | "reserve" | "practice" | "route" | "clock" }) {
   const paths = {
@@ -308,8 +334,25 @@ export function TrainingSketch({ diagnosis = false }: { diagnosis?: boolean }) {
 export interface SpiralToken {
   id: string;
   name: string;
+  monogram?: string;
   position: number;
   highlight?: boolean;
+}
+
+const PUCK_PALETTE = [
+  "#1d7a58",
+  "#c65328",
+  "#285fa1",
+  "#8b3f96",
+  "#b57814",
+  "#19797d",
+  "#a6334c",
+  "#4d7227",
+] as const;
+
+function puckColor(index: number, highlight?: boolean): string {
+  if (highlight) return "#166c4c";
+  return PUCK_PALETTE[index % PUCK_PALETTE.length] ?? "#1d7a58";
 }
 
 export function SpiralBoard({
@@ -424,10 +467,31 @@ const RING_16_GRID: ReadonlyArray<readonly [number, number]> = [
   [1, 2],
 ];
 
+const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315] as const;
+
+function CellCategoryGlyph({ cell }: { cell: GameTemplate["boardCells"][number] }) {
+  if (cell.type === "start") return <Flag className="tabletop-cell-glyph" aria-hidden="true" />;
+  if (cell.type === "resource") return <Wrench className="tabletop-cell-glyph" aria-hidden="true" />;
+  if (cell.type === "mutation") {
+    return cell.position === 16 || cell.label === "Апгрейд" ? (
+      <RefreshCw className="tabletop-cell-glyph" aria-hidden="true" />
+    ) : (
+      <Layers className="tabletop-cell-glyph" aria-hidden="true" />
+    );
+  }
+  if (cell.losePartMaxStat !== undefined || cell.label === "Болото" || cell.label === "Хищник") {
+    return <Waves className="tabletop-cell-glyph" aria-hidden="true" />;
+  }
+  if (cell.type === "catastrophe" || cell.label === "Завал") {
+    return <TriangleAlert className="tabletop-cell-glyph" aria-hidden="true" />;
+  }
+  return <Zap className="tabletop-cell-glyph" aria-hidden="true" />;
+}
+
 function shortCellHint(cell: GameTemplate["boardCells"][number], currencyName: string): string {
   if (cell.type === "start") return "Начало круга";
   if (cell.type === "resource") return `+${cell.rewardCurrency || 5} ${currencyName}`;
-  if (cell.type === "mutation") return cell.position === 16 ? "2 замены" : "2 карты: 1 в руку";
+  if (cell.type === "mutation") return cell.position === 16 ? "До 2 замен" : "2 карты: 1 себе";
   if (cell.losePartMaxStat !== undefined) return `Откуп ${cell.buyoffCost ?? 5}`;
   if (cell.minStat !== undefined) return `Порог ${cell.minStat}+`;
   return "";
@@ -436,83 +500,174 @@ function shortCellHint(cell: GameTemplate["boardCells"][number], currencyName: s
 function WindingSpiral30({
   tokens,
   finishLabel = "Победитель заезда",
+  highlightedTeamId,
 }: {
   tokens: SpiralToken[];
   finishLabel?: string;
+  highlightedTeamId?: string | null;
 }) {
   const pathD = SPIRAL_30_POINTS.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x} ${y}`).join(" ");
+  const tokenColorById = useMemo(() => {
+    const map = new Map<string, string>();
+    tokens.forEach((t, i) => {
+      map.set(t.id, puckColor(i, t.highlight));
+    });
+    return map;
+  }, [tokens]);
+
+  const groupedByPos = useMemo(() => {
+    const map = new Map<number, SpiralToken[]>();
+    for (const t of tokens) {
+      const pos = Math.min(30, Math.max(1, t.position));
+      const list = map.get(pos) ?? [];
+      list.push(t);
+      map.set(pos, list);
+    }
+    return map;
+  }, [tokens]);
+
   return (
     <div className="winding-spiral">
-      <svg viewBox="0 0 560 354" role="img" aria-label="Трек Спирали от 1 до 30">
+      <svg viewBox="0 0 560 356" role="img" aria-label="Трек Спирали от 1 до 30">
         <title>Спираль заезда (1–30)</title>
+        <g fill="none" stroke="var(--ln)" strokeWidth="1" opacity="0.24">
+          <path d="M18 86 C140 62 248 118 390 88 S508 60 548 92" />
+          <path d="M14 188 C132 162 264 212 412 178 S514 166 548 194" />
+          <path d="M22 276 C158 258 286 296 440 268 S518 258 546 280" />
+        </g>
         <path
           d={pathD}
           fill="none"
-          stroke="var(--ln)"
-          strokeWidth="4"
+          stroke="color-mix(in oklab, var(--ln) 68%, #0f241b)"
+          strokeWidth="11"
           strokeLinecap="round"
           strokeLinejoin="round"
+          opacity="0.35"
         />
-        <line x1="202" y1="314" x2="174" y2="314" stroke="var(--ac)" strokeWidth="3" strokeDasharray="4 4" />
+        <path
+          d={pathD}
+          fill="none"
+          stroke="var(--sf)"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.8"
+        />
+        <path
+          d={pathD}
+          fill="none"
+          stroke="var(--ac)"
+          strokeWidth="2.2"
+          strokeDasharray="6 6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.55"
+        />
+        <line x1="202" y1="314" x2="170" y2="314" stroke="var(--ac)" strokeWidth="3" strokeDasharray="4 4" />
         <g>
           <rect
-            x="24"
-            y="293"
-            width="148"
+            x="22"
+            y="295"
+            width="146"
             height="42"
-            rx="10"
-            fill="var(--sf2)"
-            stroke="var(--ac)"
-            strokeWidth="1.75"
+            rx="12"
+            fill="color-mix(in oklab, var(--ac) 30%, #10261c)"
           />
-          <text x="98" y="318" textAnchor="middle" fontSize="12.5" fontWeight="800" fill="var(--fg)">
+          <rect
+            x="22"
+            y="291"
+            width="146"
+            height="42"
+            rx="12"
+            fill="var(--sf)"
+            stroke="var(--ac)"
+            strokeWidth="2"
+          />
+          <text x="95" y="316" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--fg)">
             {finishLabel}
           </text>
         </g>
+
         {SPIRAL_30_POINTS.map(([cx, cy], idx) => {
           const pos = idx + 1;
-          const cellTokens = tokens.filter((t) => Math.min(30, Math.max(1, t.position)) === pos);
+          const cellTokens = groupedByPos.get(pos) ?? [];
           const hasMine = cellTokens.some((t) => t.highlight);
           const isOccupied = cellTokens.length > 0;
+          const isMilestone = pos === 10 || pos === 20 || pos === 30;
           return (
             <g key={pos}>
+              <circle cx={cx} cy={cy + 3} r={pos === 30 ? "20" : "18"} fill="rgba(16, 38, 28, 0.24)" />
               <circle
                 cx={cx}
                 cy={cy}
-                r="18"
-                fill={hasMine ? "var(--ac)" : isOccupied ? "var(--sf2)" : "var(--sf)"}
-                stroke={hasMine || isOccupied || pos === 30 ? "var(--ac)" : "#4c8b67"}
-                strokeWidth={hasMine || pos === 30 ? "2.6" : "2"}
+                r={pos === 30 ? "20" : "18"}
+                fill={
+                  hasMine ? "var(--ac)" : pos === 30 ? "#f5e1a4" : isOccupied ? "var(--sf2)" : "var(--sf)"
+                }
+                stroke={
+                  hasMine || isOccupied || pos === 30 ? "var(--ac)" : isMilestone ? "#b57d1e" : "#4c8b67"
+                }
+                strokeWidth={hasMine || pos === 30 ? "2.8" : isMilestone ? "2.3" : "1.9"}
               />
               <text
                 x={cx}
                 y={cy + 4.5}
                 textAnchor="middle"
-                fontSize="12.5"
+                fontSize={pos === 30 ? "13.5" : "12.5"}
                 fontWeight="800"
-                fill={hasMine ? "var(--acfg)" : "var(--fg)"}
+                fill={hasMine ? "var(--acfg)" : pos === 30 ? "#1f3328" : "var(--fg)"}
               >
                 {pos}
               </text>
-              {cellTokens.map((t, tIdx) => {
-                const dx = (tIdx - (cellTokens.length - 1) / 2) * 14;
-                return (
-                  <g key={t.id} transform={`translate(${cx + dx}, ${cy - 21})`}>
-                    <circle
-                      r="9.5"
-                      fill={t.highlight ? "#216d53" : tIdx % 2 === 1 ? "#a44a27" : "#2e5d4b"}
-                      stroke="var(--sf)"
-                      strokeWidth="1.5"
-                    />
-                    <text y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#ffffff">
-                      {t.name[0]}
-                    </text>
-                  </g>
-                );
-              })}
             </g>
           );
         })}
+
+        <g className="spiral-pucks-layer">
+          {tokens.map((t) => {
+            const clampedPos = Math.min(30, Math.max(1, t.position));
+            const coords = SPIRAL_30_POINTS[clampedPos - 1] ?? [54, 42];
+            const siblings = groupedByPos.get(clampedPos) ?? [t];
+            const tIdx = Math.max(
+              0,
+              siblings.findIndex((s) => s.id === t.id),
+            );
+            const dx = (tIdx - (siblings.length - 1) / 2) * 15;
+            const tx = coords[0] + dx;
+            const ty = coords[1] - 22;
+            const fill = tokenColorById.get(t.id) ?? "#1d7a58";
+            const isSpotlight = highlightedTeamId === t.id;
+            const label = (t.monogram || t.name.slice(0, 2)).slice(0, 2);
+            return (
+              <g
+                key={t.id}
+                className={`spiral-puck ${isSpotlight ? "is-spotlight" : ""}`}
+                style={{ transform: `translate(${tx}px, ${ty}px)` }}
+              >
+                {isSpotlight && (
+                  <circle r="15" fill="none" stroke="var(--ac)" strokeWidth="2" opacity="0.65" />
+                )}
+                <circle cy="3" r="11" fill="rgba(11, 26, 19, 0.42)" />
+                <circle
+                  r="11"
+                  fill={fill}
+                  stroke={t.highlight ? "#fff6cc" : "#ffffff"}
+                  strokeWidth={t.highlight ? "2.2" : "1.6"}
+                />
+                <path
+                  d="M-6 -5 A8 8 0 0 1 6 -5"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.45)"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <text y="3.5" textAnchor="middle" fontSize="9" fontWeight="900" fill="#ffffff">
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+        </g>
       </svg>
     </div>
   );
@@ -524,17 +679,101 @@ export function TabletopBoard({
   spiralTokens,
   viewerTeam,
   compact = false,
+  volumetric = true,
+  lastRoll = null,
 }: {
   template: GameTemplate;
   boardTokens: SpiralToken[];
   spiralTokens: SpiralToken[];
   viewerTeam?: Team;
   compact?: boolean;
+  volumetric?: boolean;
+  lastRoll?: LastDiceRollEvent | null;
 }) {
+  const motionEnabled = useMotionEnabled();
   const cells = template.boardCells;
   const has16Ring = cells.length === 16;
-  const initialPos = viewerTeam?.boardPosition ?? cells[0]?.position ?? 1;
+  const initialPos = lastRoll?.toBoardPos ?? viewerTeam?.boardPosition ?? cells[0]?.position ?? 1;
   const [selectedPos, setSelectedPos] = useState<number>(initialPos);
+
+  const seenRollRef = useRef<string | null>(null);
+  const [hopStepPos, setHopStepPos] = useState<number | null>(null);
+  const [trailPositions, setTrailPositions] = useState<number[]>([]);
+  const [landedBurstPos, setLandedBurstPos] = useState<number | null>(null);
+  const [animatingTeamId, setAnimatingTeamId] = useState<string | null>(null);
+
+  const tokenColorById = useMemo(() => {
+    const map = new Map<string, string>();
+    boardTokens.forEach((t, idx) => {
+      map.set(t.id, puckColor(idx, t.highlight));
+    });
+    return map;
+  }, [boardTokens]);
+
+  useEffect(() => {
+    if (!lastRoll) return;
+    if (seenRollRef.current === lastRoll.rollId) return;
+
+    const isFirstMount = seenRollRef.current === null;
+    seenRollRef.current = lastRoll.rollId;
+    const ageMs = Date.now() - Date.parse(lastRoll.rolledAt);
+    const isFresh = !Number.isNaN(ageMs) && ageMs < 14_000;
+
+    if ((isFirstMount && !isFresh) || !motionEnabled) {
+      setSelectedPos(lastRoll.toBoardPos);
+      setHopStepPos(null);
+      setTrailPositions([]);
+      setAnimatingTeamId(null);
+      return;
+    }
+
+    const path = computeBoardRingPath(lastRoll.fromBoardPos, lastRoll.dice, Math.max(1, cells.length));
+    setAnimatingTeamId(lastRoll.teamId);
+    setHopStepPos(path[0] ?? lastRoll.fromBoardPos);
+    setTrailPositions([]);
+    setLandedBurstPos(null);
+
+    const timers: number[] = [];
+    const diceSpinDelay = 420;
+    const hopInterval = 145;
+
+    path.slice(1).forEach((pos, idx) => {
+      const t = window.setTimeout(
+        () => {
+          setHopStepPos(pos);
+          setTrailPositions(path.slice(0, idx + 1));
+        },
+        diceSpinDelay + idx * hopInterval,
+      );
+      timers.push(t);
+    });
+
+    const arrivalTime = diceSpinDelay + Math.max(1, path.length - 1) * hopInterval + 70;
+    timers.push(
+      window.setTimeout(() => {
+        setHopStepPos(null);
+        setAnimatingTeamId(null);
+        setSelectedPos(lastRoll.toBoardPos);
+        setLandedBurstPos(lastRoll.toBoardPos);
+      }, arrivalTime),
+    );
+    timers.push(
+      window.setTimeout(() => {
+        setLandedBurstPos(null);
+        setTrailPositions([]);
+      }, arrivalTime + 1500),
+    );
+
+    return () => {
+      for (const id of timers) window.clearTimeout(id);
+    };
+  }, [lastRoll, cells.length, motionEnabled]);
+
+  const effectiveBoardTokens = useMemo(() => {
+    if (!animatingTeamId || hopStepPos === null) return boardTokens;
+    return boardTokens.map((t) => (t.id === animatingTeamId ? { ...t, position: hopStepPos } : t));
+  }, [boardTokens, animatingTeamId, hopStepPos]);
+
   const selectedCell = cells.find((c) => c.position === selectedPos) ?? cells[0];
 
   const liveOutcome =
@@ -578,7 +817,7 @@ export function TabletopBoard({
 
   const spiralVisual =
     template.trackMax === 30 ? (
-      <WindingSpiral30 tokens={spiralTokens} />
+      <WindingSpiral30 tokens={spiralTokens} highlightedTeamId={lastRoll?.teamId ?? null} />
     ) : (
       <SpiralBoard
         labels={Array.from({ length: template.trackMax }, (_, i) => String(i + 1))}
@@ -587,55 +826,134 @@ export function TabletopBoard({
       />
     );
 
+  const burstIsPositive =
+    !lastRoll ||
+    lastRoll.cellType === "resource" ||
+    lastRoll.cellType === "mutation" ||
+    lastRoll.cellType === "start" ||
+    lastRoll.passed;
+
   return (
-    <div className={`tabletop-shell ${compact ? "is-compact" : ""}`}>
-      {has16Ring && (
-        <section className="tabletop-ring" aria-label="Квадрат событий на 16 клеток">
-          {cells.map((cell, idx) => {
-            const coords = RING_16_GRID[idx];
-            const cellTokens = boardTokens.filter((t) => t.position === cell.position);
-            const active = selectedCell?.position === cell.position;
-            return (
-              <button
-                key={cell.position}
-                type="button"
-                aria-pressed={active}
-                data-cell-type={cell.type}
-                data-event={cell.label}
-                onClick={() => setSelectedPos(cell.position)}
-                className="tabletop-cell"
-                style={
-                  coords ? { ["--col" as string]: coords[0], ["--row" as string]: coords[1] } : undefined
-                }
+    <div className={`tabletop-shell ${compact ? "is-compact" : ""} ${volumetric ? "is-volumetric" : ""}`}>
+      {lastRoll && (
+        <div className="tabletop-spotlight" data-positive={burstIsPositive ? "1" : "0"}>
+          <div className="tabletop-spotlight-die">
+            <Dice3D
+              value={lastRoll.dice}
+              rollingKey={lastRoll.rollId}
+              size={compact ? "sm" : "md"}
+              tone={burstIsPositive ? "emerald" : "gold"}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="inline-flex h-5 items-center rounded-md px-1.5 text-[11px] font-black text-white"
+                style={{ background: tokenColorById.get(lastRoll.teamId) ?? "#1d7a58" }}
               >
-                <span className="tabletop-cell-head">
-                  <b>{cell.position}</b>
-                  {cellTokens.length > 0 && (
-                    <span className="fieldtokens">
-                      {cellTokens.map((t, tIdx) => (
-                        <i
-                          key={t.id}
-                          data-alt={tIdx % 2 === 1 ? "1" : undefined}
-                          data-mine={t.highlight ? "1" : undefined}
-                          title={t.name}
-                        >
-                          {t.name[0]}
-                        </i>
+                {lastRoll.monogram}
+              </span>
+              <strong className="truncate text-sm font-extrabold text-fg">{lastRoll.teamName}</strong>
+              <span className="rounded-md bg-sf2 px-2 py-0.5 text-[11px] font-extrabold text-fg tabular-nums">
+                Выпало {lastRoll.dice} · кл. {lastRoll.fromBoardPos} в {lastRoll.toBoardPos}
+              </span>
+            </div>
+            <p className="mt-0.5 line-clamp-2 text-xs font-medium leading-snug text-mu">{lastRoll.summary}</p>
+          </div>
+          {lastRoll.toTrackPos !== lastRoll.fromTrackPos && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-ac/30 bg-ac/12 px-2.5 py-1 text-xs font-black text-ac tabular-nums">
+              <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                +{Math.max(0, lastRoll.toTrackPos - lastRoll.fromTrackPos)} ({lastRoll.toTrackPos}/
+                {template.trackMax})
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+
+      {has16Ring && (
+        <div className="tabletop-plinth" data-volumetric={volumetric && !compact ? "1" : undefined}>
+          <section className="tabletop-ring" aria-label="Квадрат событий на 16 клеток">
+            {cells.map((cell, idx) => {
+              const coords = RING_16_GRID[idx];
+              const cellTokens = effectiveBoardTokens.filter((t) => t.position === cell.position);
+              const active = selectedCell?.position === cell.position;
+              const isTrail = trailPositions.includes(cell.position);
+              const isLanded = landedBurstPos === cell.position;
+              const isLastTarget = lastRoll?.toBoardPos === cell.position;
+              return (
+                <button
+                  key={cell.position}
+                  type="button"
+                  aria-pressed={active}
+                  data-cell-type={cell.type}
+                  data-event={cell.label}
+                  data-trail={isTrail ? "1" : undefined}
+                  data-landed={isLanded ? "1" : undefined}
+                  data-last-target={isLastTarget ? "1" : undefined}
+                  onClick={() => setSelectedPos(cell.position)}
+                  className="tabletop-cell"
+                  style={
+                    coords ? { ["--col" as string]: coords[0], ["--row" as string]: coords[1] } : undefined
+                  }
+                >
+                  <span className="tabletop-cell-head">
+                    <span className="tabletop-cell-num">
+                      <b>{cell.position}</b>
+                      <CellCategoryGlyph cell={cell} />
+                    </span>
+                    {cellTokens.length > 0 && (
+                      <span className="fieldtokens">
+                        {cellTokens.map((t) => {
+                          const isHopping = animatingTeamId === t.id && hopStepPos === cell.position;
+                          const label = (t.monogram || t.name.slice(0, 2)).slice(0, 2);
+                          return (
+                            <i
+                              key={t.id}
+                              data-mine={t.highlight ? "1" : undefined}
+                              data-hopping={isHopping ? "1" : undefined}
+                              style={{
+                                ["--puck-bg" as string]: tokenColorById.get(t.id) ?? "#1d7a58",
+                              }}
+                              title={t.name}
+                            >
+                              {label}
+                            </i>
+                          );
+                        })}
+                      </span>
+                    )}
+                  </span>
+                  <strong>{cell.label}</strong>
+                  <small>{shortCellHint(cell, template.currencyName)}</small>
+
+                  {isLanded && (
+                    <span
+                      className="tabletop-burst"
+                      data-positive={burstIsPositive ? "1" : "0"}
+                      aria-hidden="true"
+                    >
+                      <span className="tabletop-burst-ring" />
+                      {SPARK_ANGLES.map((deg) => (
+                        <span
+                          key={deg}
+                          className="tabletop-burst-spark"
+                          style={{ ["--spark-deg" as string]: `${deg}deg` }}
+                        />
                       ))}
                     </span>
                   )}
-                </span>
-                <strong>{cell.label}</strong>
-                <small>{shortCellHint(cell, template.currencyName)}</small>
-              </button>
-            );
-          })}
+                </button>
+              );
+            })}
 
-          <div className="tabletop-center">
-            {stepLegend}
-            {spiralVisual}
-          </div>
-        </section>
+            <div className="tabletop-center">
+              {stepLegend}
+              {spiralVisual}
+            </div>
+          </section>
+        </div>
       )}
 
       {!has16Ring && (

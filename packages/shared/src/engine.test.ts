@@ -5,12 +5,14 @@ import {
   AUCTION_ANTI_SNIPE_EXTEND_MS,
   advanceWarehouseDecay,
   calculateTeamStats,
+  computeBoardRingPath,
   computeDynamicBoardCellsForDay,
   evaluateAuctionBid,
   evaluateBuyState,
   previewCardEffect,
   previewNextWarehouseDecay,
   resolveBoardTurn,
+  selectSwampLostSlot,
   simulateRoverDayOneVariants,
   validateGameBalance,
   validateP2PPrice,
@@ -712,6 +714,7 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
           transferNote: "",
           warehouseItems: [],
           equippedCardPenalties: { drive: { speed: 1 } },
+          digitalTurn: null,
         },
       }),
       decayTemplate,
@@ -742,5 +745,22 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
     });
     const boostAfter = dynamic.cells.find((c) => c.label === "Ускорение");
     expect(boostAfter?.minStat).toBeGreaterThan(3);
+  });
+
+  it("computes wrap-around board ring paths and selects Swamp lost parts deterministically", () => {
+    expect(computeBoardRingPath(1, 4, 16)).toEqual([1, 2, 3, 4, 5]);
+    expect(computeBoardRingPath(15, 4, 16)).toEqual([15, 16, 1, 2, 3]);
+    expect(computeBoardRingPath(3, 0, 16)).toEqual([3]);
+
+    const c1 = ROVER_SPRINT_TEMPLATE.cards[0];
+    const c2 = ROVER_SPRINT_TEMPLATE.cards.find((c) => c.slotId !== c1?.slotId && c.price > (c1?.price ?? 0));
+    if (!c1 || !c2) throw new Error("Expected two distinct-slot rover cards");
+
+    const equipped = { [c1.slotId]: c1.id, [c2.slotId]: c2.id };
+    const autoPicked = selectSwampLostSlot(equipped, ROVER_SPRINT_TEMPLATE);
+    expect(autoPicked?.cardId).toBe(c1.id);
+
+    const preferred = selectSwampLostSlot(equipped, ROVER_SPRINT_TEMPLATE, c2.slotId);
+    expect(preferred?.cardId).toBe(c2.id);
   });
 });

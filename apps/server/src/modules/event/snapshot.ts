@@ -195,6 +195,7 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
           )
         : {},
     dynamicThresholdNote: event.roundState?.dynamicThresholdNote ?? null,
+    lastDiceRoll: event.roundState?.lastDiceRoll ?? null,
     roundMode,
     roundEngine,
     revealedConditionId,

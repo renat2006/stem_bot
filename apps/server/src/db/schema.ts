@@ -1,4 +1,11 @@
-import type { BoardCell, CardItem, GameTemplate, RoundLiveMode, TeamRoundState } from "@stem/shared";
+import type {
+  BoardCell,
+  CardItem,
+  GameTemplate,
+  LastDiceRollEvent,
+  RoundLiveMode,
+  TeamRoundState,
+} from "@stem/shared";
 import {
   bigint,
   bigserial,
@@ -29,6 +36,7 @@ export interface EventRoundRuntime {
   adminCompose?: Record<string, AdminComposeDraft> | null;
   baseBoardCells?: BoardCell[] | null;
   dynamicThresholdNote?: string | null;
+  lastDiceRoll?: LastDiceRollEvent | null;
 }
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();

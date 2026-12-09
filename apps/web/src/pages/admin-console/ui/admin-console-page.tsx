@@ -1,9 +1,17 @@
-import { resolveBoardTurn, resolveDayEngine, resolveLexicon, usesPhysicalBoard } from "@stem/shared";
+import {
+  resolveBoardTurn,
+  resolveDayEngine,
+  resolveLexicon,
+  TeamRoundStateSchema,
+  usesPhysicalBoard,
+} from "@stem/shared";
 import {
   BookOpen,
+  Check,
   ChevronLeft,
   ChevronRight,
   Crown,
+  Dices,
   Ellipsis,
   MessageSquare,
   Monitor,
@@ -14,6 +22,8 @@ import {
 import { useRef, useState } from "react";
 import type { GameSnapshot } from "../../../entities/game/index.js";
 import {
+  adminResolveBoardChoice,
+  adminRollDice,
   applyTurn,
   extendPhaseTimer,
   nextDay,
@@ -21,6 +31,7 @@ import {
   ShiftControls,
   setPhase,
   startRoundEngine,
+  updateFeatures,
 } from "../../../features/control-shift/index.js";
 import {
   decideCaptainRequest,
@@ -29,6 +40,7 @@ import {
   undoRewardBatch,
 } from "../../../features/manage-team/index.js";
 import { type RunAction, useCountdown, useTelegram } from "../../../shared/lib/index.js";
+import { TabletopBoard } from "../../../shared/ui/index.js";
 import { EventFeed } from "../../../widgets/event-feed/index.js";
 import { TeamsBoard } from "../../../widgets/teams-board/index.js";
 import { AtlasConstructor } from "./atlas-constructor.js";
@@ -102,6 +114,19 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
 
   const dayEngine = gameState.roundEngine ?? resolveDayEngine(template, gameState.currentDay);
   const physical = usesPhysicalBoard(template, dayEngine);
+  const digitalBoard = physical && Boolean(template.features.digitalBoardMode);
+  const digitalTurnsByTeam = new Map(
+    teams.map((t) => {
+      const parsed = TeamRoundStateSchema.parse(t.roundState ?? {});
+      const dt =
+        parsed.digitalTurn && parsed.digitalTurn.day === gameState.currentDay ? parsed.digitalTurn : null;
+      return [t.id, dt] as const;
+    }),
+  );
+  const rolledDigitalCount = Array.from(digitalTurnsByTeam.values()).filter(Boolean).length;
+  const resolvedDigitalCount = Array.from(digitalTurnsByTeam.values()).filter(
+    (dt) => dt?.status === "resolved",
+  ).length;
   const [boardDraft, setBoardDraft] = useState<{
     day: number;
     event: string;
@@ -152,13 +177,17 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
     }
     if (gameState.currentPhase === "turn" && roundMode !== "revealed") {
       if (dayEngine === "legacy_track") {
-        await run(() =>
-          applyTurn(
-            gameState.currentDay,
-            physical ? buyoffTeamIds : undefined,
-            physical ? boardPositions : undefined,
-          ),
-        );
+        if (digitalBoard) {
+          await run(() => applyTurn(gameState.currentDay));
+        } else {
+          await run(() =>
+            applyTurn(
+              gameState.currentDay,
+              physical ? buyoffTeamIds : undefined,
+              physical ? boardPositions : undefined,
+            ),
+          );
+        }
       } else if (dayEngine === "diagnosis") {
         await run(() => setPhase("summary", null));
       } else {
@@ -185,7 +214,9 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
             : "Запустить программу экипажей (2:00)"
         : gameState.currentPhase === "turn" && roundMode !== "revealed"
           ? dayEngine === "legacy_track"
-            ? "Применить ход по треку"
+            ? digitalBoard
+              ? "Завершить ход и подвести итоги"
+              : "Применить ход по треку"
             : dayEngine === "diagnosis"
               ? "Завершить диагностику и подвести итоги"
               : `Вскрыть условие (${lexicon.environmentLabel})`
@@ -419,9 +450,11 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
                   </h2>
                   <p className="mt-1 text-sm text-mu tabular-nums">
                     {gameState.currentPhase === "turn"
-                      ? physical
-                        ? `Клетки записаны: ${teams.filter((t) => boardPositions[t.id]).length} из ${teams.length}`
-                        : `${readyPhones} из ${maxPhones} пультов готовы`
+                      ? digitalBoard
+                        ? `Броски в боте: ${rolledDigitalCount} из ${teams.length} · завершено ${resolvedDigitalCount}`
+                        : physical
+                          ? `Клетки записаны: ${teams.filter((t) => boardPositions[t.id]).length} из ${teams.length}`
+                          : `${readyPhones} из ${maxPhones} пультов готовы`
                       : gameState.currentPhase === "scoring"
                         ? "Отметьте работу команд перед открытием магазина"
                         : gameState.currentPhase === "market"
@@ -461,7 +494,7 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
                       physicalFinished ||
                       (physical &&
                         gameState.currentPhase === "turn" &&
-                        (teams.length === 0 || teams.some((t) => !boardPositions[t.id])))
+                        (teams.length === 0 || (!digitalBoard && teams.some((t) => !boardPositions[t.id]))))
                     }
                     className="atlas-primary !w-auto"
                   >
@@ -472,99 +505,276 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
               </section>
 
               {physical && gameState.currentPhase === "turn" && (
-                <section className="space-y-3 rounded-xl border border-ln bg-sf p-4">
-                  <h2 className="atlas-h2">Клетки с физического поля</h2>
-                  <p className="text-sm text-mu">
-                    Каждая команда бросает кубик и двигает фишку по Квадрату событий. Запишите, куда она
-                    попала. После расчёта команды передвинут свои фишки на Спирали.
-                  </p>
-                  {teams.map((t) => {
-                    const selectedCell = template.boardCells.find((c) => c.position === boardPositions[t.id]);
-                    const leaderPos = teams.reduce((max, item) => Math.max(max, item.trackPosition), 1);
-                    const preview = selectedCell
-                      ? resolveBoardTurn({
-                          team: t,
-                          template,
-                          leaderTrackPosition: leaderPos,
-                          cellOverride:
-                            selectedCell.type === "mutation"
-                              ? { ...selectedCell, type: "start" }
-                              : selectedCell,
-                          useBuyoff: buyoffTeamIds.includes(t.id),
-                        })
-                      : null;
-                    return (
-                      <div key={t.id} className="space-y-1.5 rounded-xl border border-ln bg-sf2/55 p-3">
-                        <label className="grid gap-1 text-sm font-bold">
-                          <span className="flex items-center justify-between gap-2">
-                            <span>{t.name}</span>
-                            <span className="text-xs font-semibold text-mu tabular-nums">
-                              {t.currency} {lexicon.currencyUnit} · Спираль {t.trackPosition}/
-                              {template.trackMax}
-                            </span>
-                          </span>
-                          <select
-                            className="min-h-11 w-full rounded-lg border border-ln bg-sf px-2.5 font-semibold"
-                            value={boardPositions[t.id] ?? ""}
-                            onChange={(e) =>
-                              saveBoardDraft(
-                                { ...boardPositions, [t.id]: Number(e.target.value) },
-                                buyoffTeamIds.filter((id) => id !== t.id),
-                              )
-                            }
+                <section className="space-y-3.5 rounded-xl border border-ln bg-sf p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div>
+                      <h2 className="atlas-h2">
+                        {digitalBoard ? "Цифровое 3D-поле и кубик" : "Клетки с физического поля"}
+                      </h2>
+                      <p className="mt-0.5 text-sm text-mu">
+                        {digitalBoard
+                          ? "Капитаны сами бросают 3D-кубик в боте, а проектор 16:9 показывает ход вживую. Вы также можете бросить кубик за любую команду."
+                          : "Каждая команда бросает кубик за столом. Запишите, куда она попала, или переключитесь на цифровой кубик в боте."}
+                      </p>
+                    </div>
+                    <div className="atlas-segmented">
+                      <button
+                        type="button"
+                        aria-pressed={digitalBoard}
+                        onClick={() => void run(() => updateFeatures({ digitalBoardMode: true }))}
+                      >
+                        Цифровой кубик
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={!digitalBoard}
+                        onClick={() => void run(() => updateFeatures({ digitalBoardMode: false }))}
+                      >
+                        Настольное поле
+                      </button>
+                    </div>
+                  </div>
+
+                  {digitalBoard ? (
+                    <div className="space-y-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {rolledDigitalCount < teams.length && (
+                          <button
+                            type="button"
+                            onClick={() => void run(() => adminRollDice("all"))}
+                            className="atlas-quiet text-xs"
                           >
-                            <option value="">Выберите клетку (1–{template.boardCells.length})</option>
-                            {template.boardCells.map((c) => (
-                              <option key={c.position} value={c.position}>
-                                {c.position}. {c.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {selectedCell && preview && (
-                          <div className="space-y-1 rounded-lg bg-sf px-2.5 py-2 text-xs text-fg">
-                            <p className="font-bold">
-                              Сервер начислит/спишет: Спираль {t.trackPosition} → {preview.nextTrackPosition}{" "}
-                              (шаг +{preview.stepMove}
-                              {preview.eventTrackDelta !== 0
-                                ? `, клетка ${preview.eventTrackDelta > 0 ? `+${preview.eventTrackDelta}` : preview.eventTrackDelta}`
-                                : ""}
-                              )
-                              {preview.currencyDelta !== 0
-                                ? ` · ${preview.currencyDelta > 0 ? `+${preview.currencyDelta}` : preview.currencyDelta} ${template.currencyName}`
-                                : ""}
-                            </p>
-                            <p className="text-mu">
-                              <strong className="text-fg">Действие за столом:</strong>{" "}
-                              {selectedCell.type === "mutation"
-                                ? (selectedCell.description ?? "Розыгрыш карт рынка за столом.")
-                                : preview.losePartRequired && !buyoffTeamIds.includes(t.id)
-                                  ? "Команда снимает 1 установленную деталь за столом (или отметьте «Откуп» ниже)."
-                                  : "Только переместить фишку команды по Спирали."}
-                            </p>
-                          </div>
+                            <Dices className="h-3.5 w-3.5 text-ac" />
+                            <span>Бросить кубик всем оставшимся ({teams.length - rolledDigitalCount})</span>
+                          </button>
                         )}
-                        {template.features.allowBuyoff && preview?.canBuyoff && (
-                          <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-fg">
-                            <input
-                              type="checkbox"
-                              checked={buyoffTeamIds.includes(t.id)}
+                        <button type="button" onClick={openProjector} className="atlas-quiet text-xs">
+                          <Monitor className="h-3.5 w-3.5 text-ac" />
+                          <span>Открыть 3D-табло 16:9</span>
+                        </button>
+                      </div>
+
+                      <TabletopBoard
+                        template={template}
+                        boardTokens={teams.map((t) => ({
+                          id: t.id,
+                          name: t.name,
+                          monogram: t.monogram,
+                          position: t.boardPosition,
+                        }))}
+                        spiralTokens={teams.map((t) => ({
+                          id: t.id,
+                          name: t.name,
+                          monogram: t.monogram,
+                          position: t.trackPosition,
+                        }))}
+                        lastRoll={gameState.lastDiceRoll ?? null}
+                        compact
+                      />
+
+                      <div className="space-y-2">
+                        {teams.map((t) => {
+                          const dt = digitalTurnsByTeam.get(t.id) ?? null;
+                          return (
+                            <div
+                              key={t.id}
+                              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-ln bg-sf2/55 p-3 text-xs"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <strong className="text-sm font-bold text-fg">{t.name}</strong>
+                                  <span className="font-semibold text-mu tabular-nums">
+                                    кл. {t.boardPosition} · Спираль {t.trackPosition}/{template.trackMax} ·{" "}
+                                    {t.currency} {lexicon.currencyUnit}
+                                  </span>
+                                </div>
+                                <p className="mt-1 text-mu">
+                                  {!dt ? "Ждёт броска кубика капитаном" : dt.summary}
+                                </p>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {!dt && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void run(() => adminRollDice(t.id))}
+                                    className="atlas-quiet text-xs"
+                                  >
+                                    <Dices className="h-3.5 w-3.5 text-ac" />
+                                    <span>Бросить за команду</span>
+                                  </button>
+                                )}
+
+                                {dt?.status === "awaiting_buyoff" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void run(() =>
+                                          adminResolveBoardChoice(t.id, {
+                                            type: "buyoff",
+                                            useBuyoff: true,
+                                          }),
+                                        )
+                                      }
+                                      className="min-h-[38px] rounded-lg bg-ac px-2.5 font-bold text-acfg"
+                                    >
+                                      Откуп (−{dt.buyoffCost})
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void run(() =>
+                                          adminResolveBoardChoice(t.id, {
+                                            type: "buyoff",
+                                            useBuyoff: false,
+                                          }),
+                                        )
+                                      }
+                                      className="min-h-[38px] rounded-lg border border-ln bg-sf px-2.5 font-bold text-fg"
+                                    >
+                                      Штраф
+                                    </button>
+                                  </>
+                                )}
+
+                                {dt?.status === "awaiting_pitstop" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void run(() =>
+                                        adminResolveBoardChoice(t.id, {
+                                          type: "pitstop",
+                                          cardId: dt.offeredCardIds[0] ?? null,
+                                        }),
+                                      )
+                                    }
+                                    className="min-h-[38px] rounded-lg bg-ac px-2.5 font-bold text-acfg"
+                                  >
+                                    Выдать 1-ю карту Пит-стопа
+                                  </button>
+                                )}
+
+                                {dt?.status === "awaiting_upgrade" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void run(() =>
+                                        adminResolveBoardChoice(t.id, {
+                                          type: "upgrade",
+                                          cardIds: dt.offeredCardIds.slice(0, 1),
+                                        }),
+                                      )
+                                    }
+                                    className="min-h-[38px] rounded-lg border border-ln bg-sf px-2.5 font-bold text-fg"
+                                  >
+                                    Завершить Апгрейд
+                                  </button>
+                                )}
+
+                                {dt?.status === "resolved" && (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-pos/14 px-2.5 py-1 font-bold text-pos tabular-nums">
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Кубик {dt.dice}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    teams.map((t) => {
+                      const selectedCell = template.boardCells.find(
+                        (c) => c.position === boardPositions[t.id],
+                      );
+                      const leaderPos = teams.reduce((max, item) => Math.max(max, item.trackPosition), 1);
+                      const preview = selectedCell
+                        ? resolveBoardTurn({
+                            team: t,
+                            template,
+                            leaderTrackPosition: leaderPos,
+                            cellOverride:
+                              selectedCell.type === "mutation"
+                                ? { ...selectedCell, type: "start" }
+                                : selectedCell,
+                            useBuyoff: buyoffTeamIds.includes(t.id),
+                          })
+                        : null;
+                      return (
+                        <div key={t.id} className="space-y-1.5 rounded-xl border border-ln bg-sf2/55 p-3">
+                          <label className="grid gap-1 text-sm font-bold">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{t.name}</span>
+                              <span className="text-xs font-semibold text-mu tabular-nums">
+                                {t.currency} {lexicon.currencyUnit} · Спираль {t.trackPosition}/
+                                {template.trackMax}
+                              </span>
+                            </span>
+                            <select
+                              className="min-h-11 w-full rounded-lg border border-ln bg-sf px-2.5 font-semibold"
+                              value={boardPositions[t.id] ?? ""}
                               onChange={(e) =>
                                 saveBoardDraft(
-                                  boardPositions,
-                                  e.target.checked
-                                    ? [...buyoffTeamIds, t.id]
-                                    : buyoffTeamIds.filter((id) => id !== t.id),
+                                  { ...boardPositions, [t.id]: Number(e.target.value) },
+                                  buyoffTeamIds.filter((id) => id !== t.id),
                                 )
                               }
-                            />
-                            Откуп за {selectedCell?.buyoffCost ?? template.extraModule?.buyoffCost ?? 2}{" "}
-                            {template.currencyName}
+                            >
+                              <option value="">Выберите клетку (1–{template.boardCells.length})</option>
+                              {template.boardCells.map((c) => (
+                                <option key={c.position} value={c.position}>
+                                  {c.position}. {c.label}
+                                </option>
+                              ))}
+                            </select>
                           </label>
-                        )}
-                      </div>
-                    );
-                  })}
+                          {selectedCell && preview && (
+                            <div className="space-y-1 rounded-lg bg-sf px-2.5 py-2 text-xs text-fg">
+                              <p className="font-bold">
+                                Сервер начислит/спишет: Спираль {t.trackPosition} →{" "}
+                                {preview.nextTrackPosition} (шаг +{preview.stepMove}
+                                {preview.eventTrackDelta !== 0
+                                  ? `, клетка ${preview.eventTrackDelta > 0 ? `+${preview.eventTrackDelta}` : preview.eventTrackDelta}`
+                                  : ""}
+                                )
+                                {preview.currencyDelta !== 0
+                                  ? ` · ${preview.currencyDelta > 0 ? `+${preview.currencyDelta}` : preview.currencyDelta} ${template.currencyName}`
+                                  : ""}
+                              </p>
+                              <p className="text-mu">
+                                <strong className="text-fg">Действие за столом:</strong>{" "}
+                                {selectedCell.type === "mutation"
+                                  ? (selectedCell.description ?? "Розыгрыш карт рынка за столом.")
+                                  : preview.losePartRequired && !buyoffTeamIds.includes(t.id)
+                                    ? "Команда снимает 1 установленную деталь за столом (или отметьте «Откуп» ниже)."
+                                    : "Только переместить фишку команды по Спирали."}
+                              </p>
+                            </div>
+                          )}
+                          {template.features.allowBuyoff && preview?.canBuyoff && (
+                            <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-fg">
+                              <input
+                                type="checkbox"
+                                checked={buyoffTeamIds.includes(t.id)}
+                                onChange={(e) =>
+                                  saveBoardDraft(
+                                    boardPositions,
+                                    e.target.checked
+                                      ? [...buyoffTeamIds, t.id]
+                                      : buyoffTeamIds.filter((id) => id !== t.id),
+                                  )
+                                }
+                              />
+                              Откуп за {selectedCell?.buyoffCost ?? template.extraModule?.buyoffCost ?? 2}{" "}
+                              {template.currencyName}
+                            </label>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </section>
               )}
               {(roundMode === "blind_draft" || roundMode === "negotiation" || roundMode === "diagnosis") && (

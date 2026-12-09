@@ -1,4 +1,7 @@
 export {
+  type AdminBoardChoicePayload,
+  adminResolveBoardChoice,
+  adminRollDice,
   applyParetoFix,
   applyQuickFix,
   applyTurn,

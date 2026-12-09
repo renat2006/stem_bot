@@ -2,6 +2,7 @@ import {
   type CardItem,
   type DayScheduleItem,
   DEFAULT_TEMPLATES,
+  ROVER_FIELD_VARIANTS,
   ROVER_SPRINT_TEMPLATE,
   type RoundEngineType,
   resolveDaySchedule,
@@ -46,10 +47,15 @@ export function ShiftWizardSheet({
       useAiLoreAndCards: false,
       cardCount: 18,
       teamCount: 6,
+      dailyPurchaseLimit: 2 as number | null,
+      boardVariantId: "more-workshop-early",
       flags: {
         p2pMarket: true,
         auctions: true,
         slotInventory: true,
+        showMarketBuyer: false,
+        warehouseDecay: false,
+        dynamicCellThresholds: false,
         storyBriefings: true,
         dayEvents: true,
         catchUpBonus: true,
@@ -86,6 +92,8 @@ export function ShiftWizardSheet({
     useAiLoreAndCards,
     cardCount,
     teamCount,
+    dailyPurchaseLimit,
+    boardVariantId,
     flags,
     cards,
     engines,
@@ -101,6 +109,8 @@ export function ShiftWizardSheet({
   const setUseAiLoreAndCards = field("useAiLoreAndCards");
   const setCardCount = field("cardCount");
   const setTeamCount = field("teamCount");
+  const setDailyPurchaseLimit = field("dailyPurchaseLimit");
+  const setBoardVariantId = field("boardVariantId");
   const setFlags = field("flags");
   const setCards = field("cards");
   const setEngines = field("engines");
@@ -131,6 +141,8 @@ export function ShiftWizardSheet({
         totalDays,
         teamCount,
         teamNames: Array.from({ length: teamCount }, (_, i) => teamNames[i]?.trim() || `Команда ${i + 1}`),
+        dailyPurchaseLimit,
+        boardVariantId: base.eventKey === "rovers" ? boardVariantId : undefined,
         features: flags,
         daySchedule: schedule,
         cards: useAiLoreAndCards ? undefined : (cards ?? undefined),
@@ -264,12 +276,61 @@ export function ShiftWizardSheet({
                 </label>
               ))}
             </div>
+            <h3 className="atlas-h2">Рынок и поле</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-medium text-mu">
+                Лимит покупок в день на команду
+                <select
+                  className="studio-field"
+                  value={dailyPurchaseLimit === null ? "unlimited" : String(dailyPurchaseLimit)}
+                  onChange={(e) =>
+                    setDailyPurchaseLimit(e.target.value === "unlimited" ? null : Number(e.target.value))
+                  }
+                >
+                  <option value="1">1 деталь в день</option>
+                  <option value="2">2 детали в день (рекомендуется)</option>
+                  <option value="3">3 детали в день</option>
+                  <option value="4">4 детали в день</option>
+                  <option value="unlimited">Без лимита</option>
+                </select>
+              </label>
+
+              {base.eventKey === "rovers" && (
+                <label className="grid gap-1 text-xs font-medium text-mu">
+                  Раскладка первых клеток поля (1–16)
+                  <select
+                    className="studio-field"
+                    value={boardVariantId}
+                    onChange={(e) => setBoardVariantId(e.target.value)}
+                  >
+                    {ROVER_FIELD_VARIANTS.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
             <h3 className="atlas-h2">Дополнительные правила</h3>
             <ToggleSwitch
               checked={flags.p2pMarket}
               onChange={(v) => setFlags({ ...flags, p2pMarket: v })}
               label="Биржа между командами"
               description="Свободная продажа деталей между командами в честном коридоре цен"
+            />
+            <ToggleSwitch
+              checked={Boolean(flags.showMarketBuyer)}
+              onChange={(v) => setFlags({ ...flags, showMarketBuyer: v })}
+              label="Показывать команду покупателя на рынке"
+              description="На проданных карточках видна подпись «Купила команда …»"
+            />
+            <ToggleSwitch
+              checked={Boolean(flags.warehouseDecay)}
+              onChange={(v) => setFlags({ ...flags, warehouseDecay: v })}
+              label="Старение деталей на складе"
+              description="Детали без установки постепенно теряют характеристики"
             />
             <ToggleSwitch
               checked={flags.auctions}
@@ -371,7 +432,7 @@ export function ShiftWizardSheet({
                         rarity: "common",
                         tier: 1,
                         slotId: base.slots[0]?.id ?? "body",
-                        stock: 4,
+                        stock: 1,
                         stats: {},
                         trackBonus: 0,
                       },

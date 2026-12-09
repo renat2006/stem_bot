@@ -1,0 +1,71 @@
+{
+  "templateId": "rover-sprint-cu",
+  "variants": [
+    {
+      "id": "current",
+      "seed": 2026120900,
+      "cells": [
+        "start",
+        "pitstop",
+        "workshop",
+        "boost",
+        "rubble",
+        "swamp",
+        "pitstop",
+        "workshop",
+        "boost",
+        "swamp",
+        "rubble",
+        "workshop",
+        "boost",
+        "swamp",
+        "rubble",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "more-workshop-early",
+      "seed": 2026120901,
+      "cells": [
+        "start",
+        "workshop",
+        "pitstop",
+        "boost",
+        "workshop",
+        "rubble",
+        "pitstop",
+        "swamp",
+        "boost",
+        "swamp",
+        "rubble",
+        "workshop",
+        "boost",
+        "swamp",
+        "rubble",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "two-early-challenges",
+      "seed": 2026120902,
+      "cells": [
+        "start",
+        "workshop",
+        "pitstop",
+        "boost",
+        "rubble",
+        "boost",
+        "pitstop",
+        "workshop",
+        "swamp",
+        "swamp",
+        "rubble",
+        "workshop",
+        "boost",
+        "swamp",
+        "rubble",
+        "upgrade"
+      ]
+    }
+  ]
+}

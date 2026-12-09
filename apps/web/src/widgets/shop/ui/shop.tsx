@@ -5,7 +5,7 @@ import {
   type GameTemplate,
   previewCardEffect,
 } from "@stem/shared";
-import { ChevronRight, Flame } from "lucide-react";
+import { BookOpen, ChevronRight, Flame } from "lucide-react";
 import { useState } from "react";
 import {
   AssemblyStage,
@@ -45,6 +45,7 @@ interface ShopProps {
   slotFilter: string;
   onChangeSlotFilter: (slotId: string) => void;
   role?: "captain" | "member";
+  onOpenRules?: () => void;
   onCardBought?: (card: CardItem) => void;
   onCardProposed?: (card: CardItem) => void;
   onToast?: (text: string) => void;
@@ -63,6 +64,7 @@ export function Shop({
   slotFilter,
   onChangeSlotFilter,
   role = "captain",
+  onOpenRules,
   onCardBought,
   onCardProposed,
   onToast,
@@ -88,16 +90,22 @@ export function Shop({
   const cardById = new Map(template.cards.map((c) => [c.id, c]));
   const stockLeftMap = gameState?.cardStockLeft ?? {};
   const soldToMap = gameState?.cardSoldTo ?? {};
-  const limit = gameState?.dailyPurchaseLimit ?? template.dailyPurchaseLimit ?? 2;
-  const leftBuys = Math.max(0, limit - team.purchasesToday);
+  const limit = gameState ? gameState.dailyPurchaseLimit : template.dailyPurchaseLimit;
+  const leftBuys = limit === null ? null : Math.max(0, limit - team.purchasesToday);
   const availableCurrency = team.currency - (team.heldCurrency ?? 0);
 
   const availableByDay = template.cards.filter((card) => card.dayAvailable <= currentDay);
-  const filteredCards = availableByDay.filter(
-    (card) =>
-      (slotFilter === "all" || card.slotId === slotFilter) &&
-      (!affordableOnly || card.price <= availableCurrency),
-  );
+  const filteredCards = availableByDay
+    .filter(
+      (card) =>
+        (slotFilter === "all" || card.slotId === slotFilter) &&
+        (!affordableOnly || card.price <= availableCurrency),
+    )
+    .sort((a, b) => {
+      const aSold = (stockLeftMap[a.id] ?? a.stock) <= 0 ? 1 : 0;
+      const bSold = (stockLeftMap[b.id] ?? b.stock) <= 0 ? 1 : 0;
+      return aSold - bSold;
+    });
   const perks = template.perks.filter((perk) => perk.dayAvailable <= currentDay);
 
   const selectedCard = selectedCardId ? cardById.get(selectedCardId) : undefined;
@@ -210,11 +218,18 @@ export function Shop({
 
       {activeSection === "shop" && (
         <>
-          <div className="flex items-center gap-2.5 rounded-xl bg-sf2 px-3.5 py-2.5">
-            <BuySlots used={team.purchasesToday} limit={limit} />
-            <span className="flex-1 text-xs font-medium text-fg">
-              {leftBuys > 0 ? `доступно покупок: ${leftBuys} из ${limit}` : "лимит покупок на раунд закрыт"}
-            </span>
+          <div className="flex items-center justify-between gap-2.5 rounded-xl bg-sf2 px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              {limit !== null && <BuySlots used={team.purchasesToday} limit={limit} />}
+              <span className="text-xs font-medium text-fg">
+                {limit === null
+                  ? `покупок сегодня: ${team.purchasesToday} (без лимита)`
+                  : leftBuys && leftBuys > 0
+                    ? `доступно покупок: ${leftBuys} из ${limit}`
+                    : `лимит покупок на день закрыт (${limit}/${limit})`}
+              </span>
+            </div>
+            <span className="shrink-0 font-mono text-[11px] text-mu">по 1 экз.</span>
           </div>
 
           <div className="-mx-3.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1">
@@ -271,6 +286,7 @@ export function Shop({
               {filteredCards.map((card) => {
                 const left = stockLeftMap[card.id] ?? card.stock;
                 const soldOut = left <= 0;
+                const buyerName = template.features.showMarketBuyer ? soldToMap[card.id] : undefined;
                 const equipped = team.equippedCards[card.slotId] === card.id;
                 const preview = previewCardEffect(team, card, template);
                 const stepDelta = preview.stepDelta;
@@ -280,13 +296,15 @@ export function Shop({
                     key={card.id}
                     type="button"
                     onClick={() => setSelectedCardId(card.id)}
-                    className={`flex flex-col justify-between gap-2 rounded-2xl border bg-sf p-3 text-left transition active:scale-[0.99] ${
-                      card.rarity === "legendary"
-                        ? "border-warn/45"
-                        : card.rarity === "rare"
-                          ? "border-ac/35"
-                          : "border-ln"
-                    } ${soldOut ? "opacity-55" : "opacity-100"}`}
+                    className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
+                      soldOut
+                        ? "border-ln bg-sf2/60"
+                        : card.rarity === "legendary"
+                          ? "border-warn/45 bg-sf"
+                          : card.rarity === "rare"
+                            ? "border-ac/35 bg-sf"
+                            : "border-ln bg-sf"
+                    }`}
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-1">
@@ -296,40 +314,52 @@ export function Shop({
                         <RarityBadge rarity={card.rarity} compact />
                       </div>
 
-                      <div className="flex items-center justify-center rounded-xl bg-sf2/60 py-2">
+                      <div className="flex items-center justify-center rounded-xl bg-sf2/70 py-2">
                         <PartSticker card={card} template={template} thumbnail />
                       </div>
 
                       <p className="line-clamp-2 text-[14px] leading-snug font-semibold text-fg">
                         {card.name}
                       </p>
+
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="flex items-center gap-1 font-mono text-base font-bold tabular-nums text-fg">
+                          {card.price}
+                          <Coin size={14} />
+                        </span>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                            stepDelta > 0
+                              ? "bg-pos/15 text-pos"
+                              : stepDelta < 0
+                                ? "bg-warn/15 text-warn"
+                                : "bg-sf2 text-mu"
+                          }`}
+                        >
+                          шаг {stepDelta === 0 ? "=" : formatSigned(stepDelta)}
+                        </span>
+                      </div>
+
                       <StatDeltaList stats={template.stats} deltas={card.stats} />
                     </div>
 
-                    <div className="flex items-center justify-between gap-1 border-t border-dashed border-ln pt-2">
-                      <span className="flex items-center gap-1 font-mono text-base font-semibold text-fg">
-                        {card.price}
-                        <Coin size={14} />
-                      </span>
-                      <span
-                        className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
-                          equipped
-                            ? "bg-ac/15 text-ac"
-                            : soldOut
-                              ? "bg-sf2 text-mu"
-                              : stepDelta > 0
-                                ? "bg-pos/15 text-pos"
-                                : stepDelta < 0
-                                  ? "bg-warn/15 text-warn"
-                                  : "bg-sf2 text-mu"
-                        }`}
-                      >
-                        {equipped
-                          ? "стоит"
-                          : soldOut
-                            ? "нет"
-                            : `шаг ${stepDelta === 0 ? "=" : formatSigned(stepDelta)}`}
-                      </span>
+                    <div className="space-y-1 border-t border-dashed border-ln pt-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                            equipped
+                              ? "bg-ac/15 text-ac"
+                              : soldOut
+                                ? "border border-ln bg-sf text-fg"
+                                : "bg-pos/15 text-pos"
+                          }`}
+                        >
+                          {equipped ? "Установлено" : soldOut ? "Продано" : `В наличии · ${left}`}
+                        </span>
+                      </div>
+                      {soldOut && buyerName && (
+                        <p className="truncate text-[11px] font-medium text-mu">Купила «{buyerName}»</p>
+                      )}
                     </div>
                   </button>
                 );
@@ -452,15 +482,15 @@ export function Shop({
                         <StatGlyph shape={stat.shape} color={stat.color} size={11} />
                         {stat.label}
                       </span>
-                      <span className="flex items-baseline gap-2">
-                        <span className="font-mono text-lg leading-none font-semibold text-fg">
+                      <span className="flex items-baseline gap-1.5 font-mono tabular-nums">
+                        <span className="text-sm text-mu">{formatStatValue(beforeVal)}</span>
+                        <span className="text-xs text-mu">→</span>
+                        <span className="text-lg leading-none font-semibold text-fg">
                           {formatStatValue(afterVal)}
                         </span>
                         {diff !== 0 && (
-                          <span
-                            className={`font-mono text-xs font-semibold ${diff > 0 ? "text-pos" : "text-neg"}`}
-                          >
-                            {formatSigned(diff)}
+                          <span className={`text-xs font-semibold ${diff > 0 ? "text-pos" : "text-neg"}`}>
+                            ({formatSigned(diff)})
                           </span>
                         )}
                       </span>
@@ -474,11 +504,10 @@ export function Shop({
             <div className="flex flex-col gap-2.5 rounded-2xl border border-ln bg-sf p-3.5">
               <div className="flex items-baseline justify-between">
                 <span className="text-sm font-semibold text-fg">Шаг за ход</span>
-                <span className="flex items-baseline gap-2">
-                  <span className="font-mono text-sm text-mu line-through">
-                    {selectedPreview.beforeStats.step.total}
-                  </span>
-                  <span className="font-mono text-xl leading-none font-semibold text-fg">
+                <span className="flex items-baseline gap-2 font-mono tabular-nums">
+                  <span className="text-sm text-mu">{selectedPreview.beforeStats.step.total}</span>
+                  <span className="text-xs text-mu">→</span>
+                  <span className="text-xl leading-none font-semibold text-fg">
                     {selectedPreview.afterStats.step.total}
                   </span>
                   <span
@@ -537,6 +566,17 @@ export function Shop({
             >
               {selectedBuyState.label}
             </button>
+
+            {onOpenRules && (
+              <button
+                type="button"
+                onClick={onOpenRules}
+                className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf text-xs font-bold text-fg"
+              >
+                <BookOpen className="h-4 w-4 text-ac" />
+                <span>Открыть правила, не закрывая карточку</span>
+              </button>
+            )}
           </>
         )}
       </BottomSheet>

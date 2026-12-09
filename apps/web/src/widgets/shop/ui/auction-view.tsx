@@ -185,6 +185,11 @@ export function AuctionMarketView({
 
   return (
     <div className="space-y-3">
+      <div className="rounded-xl border border-ln bg-sf2 px-3.5 py-2.5 text-xs leading-relaxed text-mu">
+        <strong className="text-fg">Правила аукциона:</strong> сумма вашей лучшей ставки временно
+        резервируется из бюджета (при перебитии возвращается мгновенно). Выигранный лот{" "}
+        <strong className="text-fg">не расходует</strong> дневной лимит покупок обычного магазина.
+      </div>
       {openLots.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-ln bg-sf/60 px-4 py-7 text-center">
           <Gavel className="h-7 w-7 text-mu" />

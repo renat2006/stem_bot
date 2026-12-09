@@ -31,7 +31,7 @@ export const CardItemSchema = z.object({
   dayAvailable: z.number().int().min(1),
   stats: z.record(z.string(), z.number().int()),
   trackBonus: z.number().int().default(0),
-  stock: z.number().int().min(1).default(3),
+  stock: z.number().int().min(1).default(1),
   effectScope: EffectScopeSchema.optional(),
   flavor: z.string().optional(),
   imageId: ImageIdSchema.optional(),
@@ -49,8 +49,8 @@ export const RarityRuleSchema = z.object({
 });
 
 export const RarityConfigSchema = z.object({
-  common: RarityRuleSchema.default({ maxPositiveSum: 2, minNegativeSum: 0, defaultStock: 4, minPrice: 2 }),
-  rare: RarityRuleSchema.default({ maxPositiveSum: 4, minNegativeSum: 1, defaultStock: 2, minPrice: 4 }),
+  common: RarityRuleSchema.default({ maxPositiveSum: 2, minNegativeSum: 0, defaultStock: 1, minPrice: 2 }),
+  rare: RarityRuleSchema.default({ maxPositiveSum: 4, minNegativeSum: 1, defaultStock: 1, minPrice: 4 }),
   legendary: RarityRuleSchema.default({ maxPositiveSum: 6, minNegativeSum: 2, defaultStock: 1, minPrice: 6 }),
 });
 
@@ -60,7 +60,11 @@ export const FeatureFlagsSchema = z.object({
   p2pMaxPriceRatio: z.number().min(1).max(5).default(2.5),
   p2pFeePercent: z.number().int().min(0).max(30).default(0),
   p2pCountsTowardLimit: z.boolean().default(false),
+  showMarketBuyer: z.boolean().default(false),
   slotInventory: z.boolean().default(true),
+  warehouseDecay: z.boolean().default(false),
+  warehouseDecayIntervalDays: z.number().int().min(1).max(6).default(2),
+  dynamicCellThresholds: z.boolean().default(false),
   auctions: z.boolean().default(true),
   perks: z.boolean().default(true),
   dayEvents: z.boolean().default(true),
@@ -73,6 +77,31 @@ export const FeatureFlagsSchema = z.object({
   actionTags: z.boolean().default(true),
   openMilestones: z.boolean().default(true),
   offClassPlayground: z.boolean().default(true),
+});
+
+export const FeatureFlagsPatchSchema = z.object({
+  p2pMarket: z.boolean().optional(),
+  p2pMinPriceRatio: z.number().min(0.2).max(2).optional(),
+  p2pMaxPriceRatio: z.number().min(1).max(5).optional(),
+  p2pFeePercent: z.number().int().min(0).max(30).optional(),
+  p2pCountsTowardLimit: z.boolean().optional(),
+  showMarketBuyer: z.boolean().optional(),
+  slotInventory: z.boolean().optional(),
+  warehouseDecay: z.boolean().optional(),
+  warehouseDecayIntervalDays: z.number().int().min(1).max(6).optional(),
+  dynamicCellThresholds: z.boolean().optional(),
+  auctions: z.boolean().optional(),
+  perks: z.boolean().optional(),
+  dayEvents: z.boolean().optional(),
+  allowBuyoff: z.boolean().optional(),
+  teamProposals: z.boolean().optional(),
+  undoPurchase: z.boolean().optional(),
+  storyBriefings: z.boolean().optional(),
+  catchUpBonus: z.boolean().optional(),
+  powerCircuit: z.boolean().optional(),
+  actionTags: z.boolean().optional(),
+  openMilestones: z.boolean().optional(),
+  offClassPlayground: z.boolean().optional(),
 });
 
 export const RoundEngineTypeSchema = z.enum(["mission", "diagnosis", "legacy_track"]);
@@ -159,6 +188,15 @@ export const MissionTeamOrdersSchema = z.object({
   reserveTarget: z.enum(["A", "B"]).default("A"),
 });
 
+export const WarehouseItemMetaSchema = z.object({
+  id: z.string().min(1),
+  cardId: z.string().min(1),
+  storedDay: z.number().int().min(1).default(1),
+  idleDays: z.number().int().nonnegative().default(0),
+  statPenalties: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  lastDecayedDay: z.number().int().nonnegative().default(0),
+});
+
 export const TeamRoundStateSchema = z.object({
   orders: MissionTeamOrdersSchema.default({
     routeId: "short",
@@ -177,6 +215,10 @@ export const TeamRoundStateSchema = z.object({
   lastRoundPoints: z.number().int().default(0),
   seasonPoints: z.number().int().default(0),
   transferNote: z.string().default(""),
+  warehouseItems: z.array(WarehouseItemMetaSchema).default([]),
+  equippedCardPenalties: z
+    .record(z.string(), z.record(z.string(), z.number().int().nonnegative()))
+    .default({}),
 });
 
 export const RoundLiveModeSchema = z.enum(["idle", "blind_draft", "negotiation", "diagnosis", "revealed"]);
@@ -284,6 +326,8 @@ export const GameTemplateSchema = z.object({
     .optional(),
   elitePartStepBonus: z.number().int().min(0).default(0),
   physicalBoard: z.boolean().optional(),
+  boardVariantId: z.string().optional(),
+  boardSeed: z.number().int().optional(),
   cards: z.array(CardItemSchema),
   perks: z.array(PerkPropertySchema),
   boardCells: z.array(BoardCellSchema),
@@ -305,6 +349,7 @@ export const P2PListingSchema = z.object({
   sellerTeamName: z.string(),
   cardId: z.string(),
   price: z.number().int().positive(),
+  statPenalties: z.record(z.string(), z.number().int().nonnegative()).optional(),
   createdAt: z.string(),
 });
 
@@ -333,6 +378,7 @@ export const GameStateSchema = z.object({
   rulesUpdatedNote: z.string().default("Версия 1 · Старт смены"),
   cardStockLeft: z.record(z.string(), z.number().int().nonnegative()).default({}),
   cardSoldTo: z.record(z.string(), z.string()).default({}),
+  dynamicThresholdNote: z.string().nullable().optional(),
   roundMode: RoundLiveModeSchema.optional(),
   roundEngine: RoundEngineTypeSchema.optional(),
   revealedConditionId: z.string().nullable().optional(),
@@ -369,6 +415,7 @@ export type DiagnosisHypothesis = z.infer<typeof DiagnosisHypothesisSchema>;
 export type DiagnosisProbe = z.infer<typeof DiagnosisProbeSchema>;
 export type DiagnosisDayConfig = z.infer<typeof DiagnosisDayConfigSchema>;
 export type MissionTeamOrders = z.infer<typeof MissionTeamOrdersSchema>;
+export type WarehouseItemMeta = z.infer<typeof WarehouseItemMetaSchema>;
 export type TeamRoundState = z.infer<typeof TeamRoundStateSchema>;
 export type RoundLiveMode = z.infer<typeof RoundLiveModeSchema>;
 

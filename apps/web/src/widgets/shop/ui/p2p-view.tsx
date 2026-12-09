@@ -1,4 +1,10 @@
-import { type CardItem, type GameTemplate, previewCardEffect, validateP2PPrice } from "@stem/shared";
+import {
+  type CardItem,
+  computeEffectiveCardStats,
+  type GameTemplate,
+  previewCardEffect,
+  validateP2PPrice,
+} from "@stem/shared";
 import { Plus, Store, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AssemblyStage, PartSticker } from "../../../entities/assembly/index.js";
@@ -70,7 +76,14 @@ export function P2PMarketView({
   const selectedListing = selectedListingId
     ? activeListings.find((l) => l.id === selectedListingId)
     : undefined;
-  const selectedCard = selectedListing ? cardById.get(selectedListing.cardId) : undefined;
+  const baseSelectedCard = selectedListing ? cardById.get(selectedListing.cardId) : undefined;
+  const selectedCard =
+    baseSelectedCard && selectedListing
+      ? {
+          ...baseSelectedCard,
+          stats: computeEffectiveCardStats(baseSelectedCard, selectedListing.statPenalties),
+        }
+      : undefined;
   const selectedPreview = selectedCard ? previewCardEffect(team, selectedCard, template) : undefined;
   const availableCurrency = team.currency - (team.heldCurrency ?? 0);
 
@@ -116,8 +129,14 @@ export function P2PMarketView({
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {activeListings.map((listing) => {
-            const card = cardById.get(listing.cardId);
-            if (!card) return null;
+            const baseCard = cardById.get(listing.cardId);
+            if (!baseCard) return null;
+            const effectiveStats = computeEffectiveCardStats(baseCard, listing.statPenalties);
+            const card = { ...baseCard, stats: effectiveStats };
+            const totalPenalty = Object.values(listing.statPenalties ?? {}).reduce(
+              (sum, v) => sum + (v > 0 ? v : 0),
+              0,
+            );
             const isMine = listing.sellerTeamId === team.id;
             const preview = previewCardEffect(team, card, template);
             return (
@@ -129,7 +148,14 @@ export function P2PMarketView({
                   <span className="truncate font-mono text-[11px] uppercase text-mu">
                     {isMine ? "ваш лот" : `команда «${listing.sellerTeamName}»`}
                   </span>
-                  <RarityBadge rarity={card.rarity} compact />
+                  <div className="flex items-center gap-1">
+                    {totalPenalty > 0 && (
+                      <span className="rounded-md bg-warn/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-warn">
+                        износ −{totalPenalty}
+                      </span>
+                    )}
+                    <RarityBadge rarity={card.rarity} compact />
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3">

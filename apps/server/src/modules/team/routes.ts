@@ -15,6 +15,7 @@ import {
   pingTeamSlot,
   placeAuctionBid,
   proposeCard,
+  requestCaptaincy,
   resolveProposal,
   runDiagnosisProbe,
   saveTransferNote,
@@ -144,5 +145,10 @@ export const teamRouter = new Hono<AppEnv>()
   .post("/transfer-note", validateJson(TransferNoteInput), async (c) => {
     const options = await mutationOptions(c);
     await saveTransferNote(options, c.req.valid("json"));
+    return stateResponse(c, options.eventId);
+  })
+  .post("/request-captain", async (c) => {
+    const options = await mutationOptions(c);
+    await requestCaptaincy(options);
     return stateResponse(c, options.eventId);
   });

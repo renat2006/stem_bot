@@ -1,4 +1,4 @@
-import type { CardItem, GameTemplate, RoundLiveMode, TeamRoundState } from "@stem/shared";
+import type { BoardCell, CardItem, GameTemplate, RoundLiveMode, TeamRoundState } from "@stem/shared";
 import {
   bigint,
   bigserial,
@@ -27,6 +27,8 @@ export interface EventRoundRuntime {
   blindEndsAt?: string | null;
   lastRewardBatch?: Array<{ teamId: string; prevCurrency: number }> | null;
   adminCompose?: Record<string, AdminComposeDraft> | null;
+  baseBoardCells?: BoardCell[] | null;
+  dynamicThresholdNote?: string | null;
 }
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -147,6 +149,7 @@ export const marketListings = pgTable(
     price: integer("price").notNull(),
     status: text("status").$type<"open" | "sold" | "cancelled">().notNull().default("open"),
     buyerTeamId: text("buyer_team_id"),
+    statPenalties: jsonb("stat_penalties").$type<Record<string, number>>().notNull().default({}),
     createdAt: createdAt(),
   },
   (t) => [index("listings_event_idx").on(t.eventId, t.status)],
@@ -220,9 +223,33 @@ export const commands = pgTable(
   (t) => [primaryKey({ columns: [t.eventId, t.key] })],
 );
 
+export const captainRequests = pgTable(
+  "captain_requests",
+  {
+    id: text("id").primaryKey(),
+    eventId: text("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    teamId: text("team_id")
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    fromUserId: telegramId("from_user_id").notNull(),
+    fromName: text("from_name").notNull(),
+    fromUsername: text("from_username"),
+    status: text("status").$type<"pending" | "approved" | "rejected">().notNull().default("pending"),
+    decidedBy: telegramId("decided_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("captain_requests_event_idx").on(t.eventId, t.status),
+    index("captain_requests_team_idx").on(t.teamId, t.status),
+  ],
+);
+
 export type EventRow = typeof events.$inferSelect;
 export type TeamRow = typeof teams.$inferSelect;
 export type MemberRow = typeof members.$inferSelect;
 export type ListingRow = typeof marketListings.$inferSelect;
 export type AuctionRow = typeof auctions.$inferSelect;
 export type MarketDraftRow = typeof marketDrafts.$inferSelect;
+export type CaptainRequestRow = typeof captainRequests.$inferSelect;

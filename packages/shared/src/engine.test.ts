@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import { analyzeLiveBalance } from "./advisor.js";
 import {
   AUCTION_ANTI_SNIPE_EXTEND_MS,
+  advanceWarehouseDecay,
   calculateTeamStats,
+  computeDynamicBoardCellsForDay,
   evaluateAuctionBid,
   evaluateBuyState,
   previewCardEffect,
+  previewNextWarehouseDecay,
   resolveBoardTurn,
+  simulateRoverDayOneVariants,
   validateGameBalance,
   validateP2PPrice,
 } from "./engine.js";
@@ -23,7 +27,13 @@ import {
   validateParetoStrategies,
 } from "./engine3.js";
 import { validateGeneratedMarket } from "./market-generation.js";
-import { DEFAULT_TEMPLATES, NEUROFAUNA_TEMPLATE, ROVER_SPRINT_TEMPLATE } from "./presets.js";
+import {
+  buildRoverBoardFromSeed,
+  DEFAULT_TEMPLATES,
+  NEUROFAUNA_TEMPLATE,
+  ROVER_FIELD_VARIANTS,
+  ROVER_SPRINT_TEMPLATE,
+} from "./presets.js";
 import { GameTemplateSchema, type Team, TeamSchema } from "./schema.js";
 
 function makeTeam(overrides: Partial<Team> = {}): Team {
@@ -150,8 +160,8 @@ describe("previewCardEffect & evaluateBuyState", () => {
 });
 
 describe("resolveBoardTurn declarative polygon mechanics", () => {
-  const rubbleCell = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 5);
-  const swampCell = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 6);
+  const rubbleCell = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Завал");
+  const swampCell = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Болото");
   if (!rubbleCell || !swampCell) throw new Error("Missing rubble or swamp cell");
 
   it("rewards team when stat meets challenge threshold", () => {
@@ -484,13 +494,13 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
     expect(ROVER_SPRINT_TEMPLATE.stats.map((s) => s.label)).toEqual(["Скорость", "Проходимость", "Мощность"]);
     expect(ROVER_SPRINT_TEMPLATE.boardCells.map((c) => c.label)).toEqual([
       "Старт",
-      "Пит-стоп",
       "Мастерская",
+      "Пит-стоп",
       "Ускорение",
-      "Завал",
-      "Болото",
-      "Пит-стоп",
       "Мастерская",
+      "Завал",
+      "Пит-стоп",
+      "Болото",
       "Ускорение",
       "Болото",
       "Завал",
@@ -524,10 +534,10 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
   });
 
   it("evaluates Мастерская, Ускорение, Завал and Болото (including part loss and 5-part buyoff)", () => {
-    const workshop = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 3);
-    const boost = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 4);
-    const rubble = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 5);
-    const swamp = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.position === 6);
+    const workshop = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Мастерская");
+    const boost = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Ускорение");
+    const rubble = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Завал");
+    const swamp = ROVER_SPRINT_TEMPLATE.boardCells.find((c) => c.label === "Болото");
 
     const wsRes = resolveBoardTurn({
       template: ROVER_SPRINT_TEMPLATE,
@@ -599,5 +609,138 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
     });
     expect(swampFast.eventTrackDelta).toBe(2);
     expect(swampFast.currencyDelta).toBe(5);
+  });
+
+  it("enforces single-copy market default, optional buyer visibility, warehouse decay, and Day-1 field simulation", () => {
+    expect(ROVER_SPRINT_TEMPLATE.dailyPurchaseLimit).toBe(2);
+    expect(ROVER_SPRINT_TEMPLATE.cards.every((c) => c.stock === 1)).toBe(true);
+    expect(ROVER_SPRINT_TEMPLATE.features.showMarketBuyer).toBe(false);
+    expect(ROVER_SPRINT_TEMPLATE.features.warehouseDecay).toBe(false);
+
+    const card = ROVER_SPRINT_TEMPLATE.cards[0];
+    if (!card) throw new Error("Expected starter card");
+    const hiddenBuyer = evaluateBuyState({
+      template: ROVER_SPRINT_TEMPLATE,
+      team: makeTeam(),
+      card,
+      stockLeft: 0,
+      soldToTeam: "Орбита",
+      isOpen: true,
+      dailyLimit: 2,
+      isCaptain: true,
+    });
+    expect(hiddenBuyer.label).toBe("Продано");
+    expect(hiddenBuyer.blockText).not.toContain("Орбита");
+
+    const visibleBuyer = evaluateBuyState({
+      template: {
+        ...ROVER_SPRINT_TEMPLATE,
+        features: { ...ROVER_SPRINT_TEMPLATE.features, showMarketBuyer: true },
+      },
+      team: makeTeam(),
+      card,
+      stockLeft: 0,
+      soldToTeam: "Орбита",
+      isOpen: true,
+      dailyLimit: 2,
+      isCaptain: true,
+    });
+    expect(visibleBuyer.blockText).toContain("Купила команда «Орбита»");
+
+    const decayTemplate = {
+      ...ROVER_SPRINT_TEMPLATE,
+      features: {
+        ...ROVER_SPRINT_TEMPLATE.features,
+        warehouseDecay: true,
+        warehouseDecayIntervalDays: 2,
+      },
+    };
+    const day2 = advanceWarehouseDecay({
+      inventory: ["slick-wheels"],
+      items: undefined,
+      template: decayTemplate,
+      nextDay: 2,
+    });
+    expect(day2.decayedCount).toBe(0);
+    expect(day2.items[0]?.idleDays).toBe(1);
+
+    const slick = decayTemplate.cards.find((c) => c.id === "slick-wheels");
+    if (!slick) throw new Error("Expected slick-wheels card");
+    const forecast = previewNextWarehouseDecay(slick, day2.items[0], decayTemplate);
+    expect(forecast.daysUntilDecay).toBe(1);
+    expect(forecast.targetStatId).toBe("speed");
+    expect(forecast.fromVal).toBe(2);
+    expect(forecast.toVal).toBe(1);
+
+    const day3 = advanceWarehouseDecay({
+      inventory: ["slick-wheels"],
+      items: day2.items,
+      template: decayTemplate,
+      nextDay: 3,
+    });
+    expect(day3.decayedCount).toBe(1);
+    expect(day3.items[0]?.statPenalties.speed).toBe(1);
+
+    const idempotentDay3 = advanceWarehouseDecay({
+      inventory: ["slick-wheels"],
+      items: day3.items,
+      template: decayTemplate,
+      nextDay: 3,
+    });
+    expect(idempotentDay3.decayedCount).toBe(0);
+
+    const equippedDecayed = calculateTeamStats(
+      makeTeam({
+        equippedCards: { drive: "slick-wheels" },
+        roundState: {
+          orders: {
+            routeId: "short",
+            paceA: "normal",
+            paceB: "normal",
+            extraCargo: false,
+            reserveTarget: "A",
+          },
+          readySlots: [],
+          pingedSlots: [],
+          usedProbes: [],
+          probeObservations: {},
+          eliminatedHypotheses: {},
+          selectedHypothesisId: null,
+          diagnosisSubmitted: false,
+          lastRoundPoints: 0,
+          seasonPoints: 0,
+          transferNote: "",
+          warehouseItems: [],
+          equippedCardPenalties: { drive: { speed: 1 } },
+        },
+      }),
+      decayTemplate,
+    );
+    expect(equippedDecayed.total.speed).toBe(1);
+
+    const simReports = simulateRoverDayOneVariants();
+    expect(simReports).toHaveLength(ROVER_FIELD_VARIANTS.length);
+    const earlyWorkshop = simReports.find((r) => r.variantId === "more-workshop-early");
+    const legacyField = simReports.find((r) => r.variantId === "current");
+    if (!earlyWorkshop || !legacyField) throw new Error("Expected simulation variants");
+    expect(earlyWorkshop.partLossRate).toBe(0);
+    expect(legacyField.partLossRate).toBeGreaterThan(0);
+    expect(earlyWorkshop.avgCellCurrency).toBeGreaterThan(legacyField.avgCellCurrency);
+
+    const customSeedBoard = buildRoverBoardFromSeed(777);
+    expect(customSeedBoard.cells).toHaveLength(16);
+    expect(customSeedBoard.cells.slice(0, 6).some((c) => c.label === "Болото")).toBe(false);
+
+    const dynamic = computeDynamicBoardCellsForDay({
+      baseCells: ROVER_SPRINT_TEMPLATE.boardCells,
+      teams: [
+        makeTeam({ statModifiers: { speed: 5, traction: 5, payload: 5 } }),
+        makeTeam({ statModifiers: { speed: 6, traction: 4, payload: 5 } }),
+      ],
+      template: ROVER_SPRINT_TEMPLATE,
+      day: 3,
+    });
+    const boostAfter = dynamic.cells.find((c) => c.label === "Ускорение");
+    expect(boostAfter?.minStat).toBeGreaterThan(3);
   });
 });

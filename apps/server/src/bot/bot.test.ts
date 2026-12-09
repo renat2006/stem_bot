@@ -271,4 +271,43 @@ describe("bot UX, feedback callbacks, and admin-to-player messaging", () => {
       await new Promise<void>((resolve) => mockApi.close(() => resolve()));
     }
   });
+
+  it("supports two-step captaincy request in playerBot and approval queue in adminBot", async () => {
+    await joinTeam(
+      { eventId, actor: playerIdentity(102, "Борис") },
+      { code: teamACode, displayName: "Борис" },
+    );
+
+    calls.length = 0;
+    await playerBot.handleUpdate(makeCommand(50, 102, "/start"));
+    const homeMsg = calls.find((c) => c.bot === "player" && c.method === "sendMessage");
+    expect(String(homeMsg?.payload.text)).toContain("Марс-01 · участник");
+    expect(JSON.stringify(homeMsg?.payload.reply_markup)).toContain("pl:cap:ask");
+
+    calls.length = 0;
+    await playerBot.handleUpdate(makeCallback(51, 102, "pl:cap:ask"));
+    const confirmEdit = calls.find((c) => c.bot === "player" && c.method === "editMessageText");
+    expect(String(confirmEdit?.payload.text)).toContain("Стать капитаном команды");
+    expect(JSON.stringify(confirmEdit?.payload.reply_markup)).toContain("pl:cap:confirm");
+
+    calls.length = 0;
+    await playerBot.handleUpdate(makeCallback(52, 102, "pl:cap:confirm"));
+    expect(calls.some((c) => c.bot === "admin" && c.method === "sendMessage")).toBe(true);
+
+    calls.length = 0;
+    await adminBot.handleUpdate(makeCommand(53, 1, "/captains"));
+    const adminList = calls.find((c) => c.bot === "admin" && c.method === "sendMessage");
+    const markupJson = JSON.stringify(adminList?.payload.reply_markup);
+    const match = /adm:cap:ok:(cap-[a-z0-9-]+)/.exec(markupJson);
+    expect(match?.[1]).toBeTruthy();
+
+    calls.length = 0;
+    await adminBot.handleUpdate(makeCallback(54, 1, `adm:cap:ok:${match?.[1]}`));
+    expect(calls.some((c) => c.bot === "admin" && c.method === "answerCallbackQuery")).toBe(true);
+
+    calls.length = 0;
+    await playerBot.handleUpdate(makeCommand(55, 102, "/status"));
+    const promotedMsg = calls.find((c) => c.bot === "player" && c.method === "sendMessage");
+    expect(String(promotedMsg?.payload.text)).toContain("Марс-01 · капитан");
+  });
 });

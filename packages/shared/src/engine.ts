@@ -1,4 +1,13 @@
-import type { AuctionLot, BoardCell, CardItem, FeatureFlags, GameTemplate, Team } from "./schema.js";
+import { buildRoverBoardCells, ROVER_FIELD_VARIANTS, ROVER_SPRINT_TEMPLATE } from "./rover-preset.js";
+import type {
+  AuctionLot,
+  BoardCell,
+  CardItem,
+  FeatureFlags,
+  GameTemplate,
+  Team,
+  WarehouseItemMeta,
+} from "./schema.js";
 
 export const AUCTION_ANTI_SNIPE_WINDOW_MS = 15_000;
 export const AUCTION_ANTI_SNIPE_EXTEND_MS = 20_000;
@@ -169,13 +178,15 @@ export function calculateTeamStats(
   let hasEventShield = false;
   let economyBonus = 0;
 
-  for (const cardId of Object.values(team.equippedCards)) {
+  const equippedPenalties = team.roundState?.equippedCardPenalties ?? {};
+  for (const [slotId, cardId] of Object.entries(team.equippedCards)) {
     if (!cardId) continue;
     const card = cardMap.get(cardId);
     if (!card) continue;
     if (card.effectScope === "event_shield") hasEventShield = true;
     if (card.effectScope === "economy") economyBonus += 1;
-    for (const [statId, value] of Object.entries(card.stats)) {
+    const effectiveStats = computeEffectiveCardStats(card, equippedPenalties[slotId]);
+    for (const [statId, value] of Object.entries(effectiveStats)) {
       byPart[statId] = (byPart[statId] ?? 0) + value;
     }
   }
@@ -307,12 +318,15 @@ export function evaluateBuyState(params: {
   }
 
   if (stockLeft <= 0) {
+    const showBuyer = Boolean(template.features?.showMarketBuyer && soldToTeam);
     return {
       ok: false,
       kind: "soldOut",
-      label: "Разобрали",
-      blockHead: "Деталь забрали раньше вас",
-      blockText: `Последнюю взяла команда «${soldToTeam ?? "соперников"}». Загляните на биржу команд или подберите другой вариант для слота «${slotLabel}».`,
+      label: "Продано",
+      blockHead: "Деталь уже купили. Выберите другую",
+      blockText: showBuyer
+        ? `Купила команда «${soldToTeam}». Подберите другой вариант для слота «${slotLabel}» или загляните на биржу.`
+        : `Этот экземпляр уже выкуплен на рынке. Подберите другой вариант для слота «${slotLabel}» или загляните на биржу.`,
     };
   }
 
@@ -810,4 +824,303 @@ export function validateGameBalance(template: GameTemplate): BalanceReport {
     },
     issues,
   };
+}
+
+export function computeEffectiveCardStats(
+  card: CardItem,
+  penalties?: Record<string, number>,
+): Record<string, number> {
+  if (!penalties) return { ...card.stats };
+  const result: Record<string, number> = {};
+  for (const [statId, base] of Object.entries(card.stats)) {
+    const penalty = Math.max(0, penalties[statId] ?? 0);
+    result[statId] = base > 0 ? Math.max(0, base - penalty) : base;
+  }
+  return result;
+}
+
+export function syncWarehouseItems(
+  inventory: string[],
+  existing: WarehouseItemMeta[] = [],
+  currentDay = 1,
+): WarehouseItemMeta[] {
+  const pool = [...existing];
+  return inventory.map((cardId, idx) => {
+    const foundIdx = pool.findIndex((item) => item.cardId === cardId);
+    if (foundIdx !== -1) {
+      const [match] = pool.splice(foundIdx, 1);
+      if (match) return match;
+    }
+    return {
+      id: `wh-${cardId}-${currentDay}-${idx}`,
+      cardId,
+      storedDay: currentDay,
+      idleDays: 0,
+      statPenalties: {},
+      lastDecayedDay: 0,
+    };
+  });
+}
+
+export interface WarehouseDecayPreview {
+  daysUntilDecay: number;
+  targetStatId: string | null;
+  targetStatLabel: string | null;
+  fromVal: number;
+  toVal: number;
+  totalPenalty: number;
+}
+
+export function previewNextWarehouseDecay(
+  card: CardItem,
+  item: WarehouseItemMeta | undefined,
+  template: GameTemplate,
+): WarehouseDecayPreview {
+  const interval = Math.max(1, template.features?.warehouseDecayIntervalDays ?? 2);
+  const idle = item?.idleDays ?? 0;
+  const remainder = idle % interval;
+  const daysUntilDecay = interval - remainder;
+  const effective = computeEffectiveCardStats(card, item?.statPenalties);
+  const totalPenalty = Object.values(item?.statPenalties ?? {}).reduce((a, b) => a + b, 0);
+
+  let bestStatId: string | null = null;
+  let bestVal = 0;
+  for (const stat of template.stats) {
+    const val = effective[stat.id] ?? 0;
+    if (val > bestVal) {
+      bestVal = val;
+      bestStatId = stat.id;
+    }
+  }
+  const targetStatLabel = bestStatId
+    ? (template.stats.find((s) => s.id === bestStatId)?.label ?? bestStatId)
+    : null;
+
+  return {
+    daysUntilDecay,
+    targetStatId: bestStatId,
+    targetStatLabel,
+    fromVal: bestVal,
+    toVal: Math.max(0, bestVal - 1),
+    totalPenalty,
+  };
+}
+
+export interface WarehouseDecayStepResult {
+  items: WarehouseItemMeta[];
+  decayedCount: number;
+  changes: Array<{ cardId: string; cardName: string; statId: string; statLabel: string; toVal: number }>;
+}
+
+export function advanceWarehouseDecay(params: {
+  inventory: string[];
+  items: WarehouseItemMeta[] | undefined;
+  template: GameTemplate;
+  nextDay: number;
+}): WarehouseDecayStepResult {
+  const { inventory, items, template, nextDay } = params;
+  const synced = syncWarehouseItems(inventory, items ?? [], Math.max(1, nextDay - 1));
+  if (!template.features?.warehouseDecay) {
+    return { items: synced, decayedCount: 0, changes: [] };
+  }
+
+  const interval = Math.max(1, template.features.warehouseDecayIntervalDays ?? 2);
+  const cardById = new Map(template.cards.map((c) => [c.id, c]));
+  const changes: WarehouseDecayStepResult["changes"] = [];
+  let decayedCount = 0;
+
+  const updated = synced.map((entry) => {
+    if (entry.lastDecayedDay >= nextDay) return entry;
+    const nextIdle = entry.idleDays + 1;
+    const nextPenalties = { ...entry.statPenalties };
+    const card = cardById.get(entry.cardId);
+
+    if (card && nextIdle % interval === 0) {
+      const preview = previewNextWarehouseDecay(card, entry, template);
+      if (preview.targetStatId && preview.fromVal > 0) {
+        nextPenalties[preview.targetStatId] = (nextPenalties[preview.targetStatId] ?? 0) + 1;
+        decayedCount += 1;
+        changes.push({
+          cardId: card.id,
+          cardName: card.name,
+          statId: preview.targetStatId,
+          statLabel: preview.targetStatLabel ?? preview.targetStatId,
+          toVal: preview.toVal,
+        });
+      }
+    }
+
+    return {
+      ...entry,
+      idleDays: nextIdle,
+      statPenalties: nextPenalties,
+      lastDecayedDay: nextDay,
+    };
+  });
+
+  return { items: updated, decayedCount, changes };
+}
+
+export function computeDynamicBoardCellsForDay(params: {
+  baseCells: BoardCell[];
+  teams: Team[];
+  template: GameTemplate;
+  day: number;
+  seed?: number;
+}): { cells: BoardCell[]; summary: string } {
+  const { baseCells, teams, template, day } = params;
+  const seed = params.seed ?? template.boardSeed ?? 2026120901;
+  if (day <= 1 || teams.length === 0) {
+    return {
+      cells: baseCells,
+      summary: `День ${day}: базовые стартовые пороги клеток`,
+    };
+  }
+
+  const computedTeams = teams.map((t) => calculateTeamStats(t, template).total);
+  const medianByStat: Record<string, number> = {};
+  for (const stat of template.stats) {
+    const vals = computedTeams.map((tot) => tot[stat.id] ?? 0).sort((a, b) => a - b);
+    medianByStat[stat.id] = vals[Math.floor(vals.length / 2)] ?? 0;
+  }
+
+  const seedJitter = (Math.abs(seed) + day * 31) % 2 === 1 ? 1 : 0;
+  const thresholdNotes: string[] = [];
+  const seenLabels = new Set<string>();
+
+  const cells = baseCells.map((cell) => {
+    if (!cell.statId || cell.minStat === undefined) return cell;
+    const median = medianByStat[cell.statId] ?? 0;
+    const statBoost = Math.max(0, Math.min(3, Math.floor((median - 2) / 2) + (day >= 4 ? seedJitter : 0)));
+    if (statBoost === 0) return cell;
+
+    const nextMin = cell.minStat + statBoost;
+    const nextBands = cell.rewardBands?.map(
+      ([bandMin, trk, cur]) => [bandMin + statBoost, trk, cur] as [number, number, number],
+    );
+    const statLabel = template.stats.find((s) => s.id === cell.statId)?.label ?? cell.statId;
+    if (!seenLabels.has(cell.label)) {
+      seenLabels.add(cell.label);
+      thresholdNotes.push(`${cell.label} (${statLabel} ${nextMin}+)`);
+    }
+    const nextLosePart =
+      cell.losePartMaxStat !== undefined
+        ? Math.min(nextMin - 2, cell.losePartMaxStat + statBoost)
+        : undefined;
+    const buyoff = cell.buyoffCost ?? 5;
+    const bandSummary = nextBands
+      ? nextBands
+          .map(
+            ([m, t, c]) =>
+              `${m}+: ${[t !== 0 ? `+${t} по Спирали` : "", c !== 0 ? `+${c} ${template.currencyName}` : ""].filter(Boolean).join(", ")}`,
+          )
+          .join(" · ")
+      : "";
+
+    return {
+      ...cell,
+      minStat: nextMin,
+      ...(nextLosePart !== undefined ? { losePartMaxStat: nextLosePart } : {}),
+      ...(nextBands ? { rewardBands: nextBands } : {}),
+      description: `${statLabel} до ${nextMin - 1}: ${cell.penaltyTrack} по Спирали (откуп: ${buyoff} ${template.currencyName})${bandSummary ? ` · ${bandSummary}` : ""}`,
+    };
+  });
+
+  return {
+    cells,
+    summary:
+      thresholdNotes.length > 0
+        ? `День ${day} · пороги по статам зала: ${thresholdNotes.join(", ")}`
+        : `День ${day}: базовые пороги клеток`,
+  };
+}
+
+export interface DayOneVariantSimulationReport {
+  variantId: string;
+  title: string;
+  seed: number;
+  earlyCells: string[];
+  partLossRate: number;
+  penaltyRate: number;
+  avgCellCurrency: number;
+  trackMin: number;
+  trackMax: number;
+  trackSpread: number;
+  pitstopDayOnePoolSize: number;
+}
+
+export function simulateRoverDayOneVariants(
+  template: GameTemplate = ROVER_SPRINT_TEMPLATE,
+): DayOneVariantSimulationReport[] {
+  const dayOneCards = template.cards.filter((c) => c.dayAvailable <= 1);
+  const archetypes: Array<Record<string, string | null>> = [
+    {},
+    { drive: "slick-wheels" },
+    { chassis: "alu-frame", sensors: "ir-line-array" },
+    { chassis: "alu-frame", cargo: "cargo-tray" },
+    { firmware: "rc-sketch", power: "li-ion-2s" },
+  ];
+  const rolls = [1, 2, 3, 4, 5, 6] as const;
+
+  return ROVER_FIELD_VARIANTS.map((variant) => {
+    const cells = buildRoverBoardCells(variant.cells);
+    const variantTemplate: GameTemplate = { ...template, boardCells: cells };
+    let totalRuns = 0;
+    let partLosses = 0;
+    let penalties = 0;
+    let currencySum = 0;
+    let trackMin = Number.POSITIVE_INFINITY;
+    let trackMax = Number.NEGATIVE_INFINITY;
+
+    for (const equippedCards of archetypes) {
+      const baseTeam: Team = {
+        id: "sim",
+        name: "Сим",
+        monogram: "С1",
+        joinCode: "SIM001",
+        captainUsername: "Капитан",
+        members: ["К"],
+        currency: 4,
+        heldCurrency: 0,
+        trackPosition: 1,
+        boardPosition: 1,
+        purchasesToday: Object.keys(equippedCards).length,
+        equippedCards,
+        inventory: [],
+        badges: [],
+        activePerkId: null,
+        statModifiers: {},
+      };
+      for (const roll of rolls) {
+        const boardPos = ((1 - 1 + roll) % cells.length) + 1;
+        const landedCell = cells.find((c) => c.position === boardPos);
+        const outcome = resolveBoardTurn({
+          team: baseTeam,
+          template: variantTemplate,
+          cellOverride: landedCell?.type === "mutation" ? { ...landedCell, type: "start" } : landedCell,
+          useBuyoff: false,
+        });
+        totalRuns += 1;
+        if (outcome.losePartRequired) partLosses += 1;
+        if (!outcome.passed) penalties += 1;
+        currencySum += outcome.currencyDelta;
+        trackMin = Math.min(trackMin, outcome.nextTrackPosition);
+        trackMax = Math.max(trackMax, outcome.nextTrackPosition);
+      }
+    }
+
+    return {
+      variantId: variant.id,
+      title: variant.title,
+      seed: variant.seed,
+      earlyCells: cells.slice(0, 6).map((c) => `${c.position}. ${c.label}`),
+      partLossRate: Number(((partLosses / totalRuns) * 100).toFixed(1)),
+      penaltyRate: Number(((penalties / totalRuns) * 100).toFixed(1)),
+      avgCellCurrency: Number((currencySum / totalRuns).toFixed(2)),
+      trackMin,
+      trackMax,
+      trackSpread: trackMax - trackMin,
+      pitstopDayOnePoolSize: dayOneCards.length,
+    };
+  });
 }

@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Crown,
   Ellipsis,
   MessageSquare,
   Monitor,
@@ -21,7 +22,12 @@ import {
   setPhase,
   startRoundEngine,
 } from "../../../features/control-shift/index.js";
-import { RewardPanel, rewardTeams, undoRewardBatch } from "../../../features/manage-team/index.js";
+import {
+  decideCaptainRequest,
+  RewardPanel,
+  rewardTeams,
+  undoRewardBatch,
+} from "../../../features/manage-team/index.js";
 import { type RunAction, useCountdown, useTelegram } from "../../../shared/lib/index.js";
 import { EventFeed } from "../../../widgets/event-feed/index.js";
 import { TeamsBoard } from "../../../widgets/teams-board/index.js";
@@ -36,10 +42,10 @@ type StudioMode = "live" | "constructor";
 type AdminTab = "round" | "cards" | "balance" | "teams";
 
 const ADMIN_TABS: Array<{ id: AdminTab; label: string }> = [
-  { id: "round", label: "Раунд" },
-  { id: "cards", label: "Карты" },
-  { id: "balance", label: "Баланс" },
+  { id: "round", label: "Пульт урока" },
+  { id: "cards", label: "Рынок" },
   { id: "teams", label: "Команды" },
+  { id: "balance", label: "Поле" },
 ];
 
 interface AdminConsolePageProps {
@@ -60,12 +66,21 @@ function initialWizardState(): boolean {
   return new URLSearchParams(window.location.search).get("tab") === "wizard";
 }
 
+function initialAdminTab(): AdminTab {
+  if (typeof window === "undefined") return "round";
+  const param = new URLSearchParams(window.location.search).get("tab");
+  if (param === "cards" || param === "teams" || param === "balance" || param === "round") {
+    return param;
+  }
+  return "round";
+}
+
 export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings }: AdminConsolePageProps) {
   const { template, gameState, teams } = snapshot;
   const { hapticTap } = useTelegram();
   const lexicon = snapshot.lexicon ?? resolveLexicon(template);
   const [studioMode, setStudioMode] = useState<StudioMode>(initialStudioMode);
-  const [tab, setTab] = useState<AdminTab>("round");
+  const [tab, setTab] = useState<AdminTab>(initialAdminTab);
   const [draftKey, setDraftKey] = useState(0);
   const storageKey = `shift-draft-v1:${snapshot.eventId}:${snapshot.viewer.userId}`;
   const [draftStarted, setDraftStarted] = useState(() => {
@@ -83,6 +98,7 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
 
   const countdown = useCountdown(gameState.phaseEndsAt, clockOffsetMs);
   const criticalAlerts = snapshot.liveBalance.alerts.filter((a) => a.severity !== "info").length;
+  const pendingCaptainRequests = (snapshot.captainRequests ?? []).filter((r) => r.status === "pending");
 
   const dayEngine = gameState.roundEngine ?? resolveDayEngine(template, gameState.currentDay);
   const physical = usesPhysicalBoard(template, dayEngine);
@@ -311,7 +327,12 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
                 if (target) setTab(target.id);
               }}
             >
-              {item.id === "round" ? "Пульт урока" : item.label}
+              {item.label}
+              {item.id === "teams" && pendingCaptainRequests.length > 0 && (
+                <span className="ml-1 rounded-full bg-ac px-1.5 py-0.5 font-mono text-[10px] text-acfg">
+                  {pendingCaptainRequests.length}
+                </span>
+              )}
               {item.id === "balance" && criticalAlerts > 0 && <span aria-hidden="true"> •</span>}
             </button>
           ))}
@@ -335,6 +356,53 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
           {tab === "round" && (
             <div className="atlas-round-content">
               <h1 className="sr-only">Пульт урока</h1>
+
+              {pendingCaptainRequests.length > 0 && (
+                <section className="space-y-2.5 rounded-xl border border-ac/45 bg-sf p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-sm font-bold text-fg">
+                      <Crown className="h-4 w-4 text-ac" />
+                      <span>Заявки на передачу капитанства ({pendingCaptainRequests.length})</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setTab("teams")}
+                      className="inline-flex items-center gap-0.5 text-xs font-semibold text-ac"
+                    >
+                      <span>Все команды</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {pendingCaptainRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-sf2 p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <strong className="text-fg">«{req.teamName}»</strong> · {req.fromName}
+                        {req.fromUsername ? ` (@${req.fromUsername})` : ""} · ID{" "}
+                        <span className="font-mono">{req.fromUserId}</span>
+                      </div>
+                      <div className="flex shrink-0 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void run(() => decideCaptainRequest(req.id, "approve"))}
+                          className="min-h-[40px] rounded-lg bg-ac px-3 font-bold text-acfg"
+                        >
+                          Одобрить
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void run(() => decideCaptainRequest(req.id, "reject"))}
+                          className="min-h-[40px] rounded-lg border border-ln bg-sf px-3 font-bold text-fg"
+                        >
+                          Отклонить
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              )}
 
               <section className="live-action-plate">
                 <div>
@@ -454,10 +522,10 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
                           </select>
                         </label>
                         {selectedCell && preview && (
-                          <div className="rounded-lg bg-sf px-2.5 py-2 text-xs text-fg">
+                          <div className="space-y-1 rounded-lg bg-sf px-2.5 py-2 text-xs text-fg">
                             <p className="font-bold">
-                              Спираль: {t.trackPosition} до {preview.nextTrackPosition} (шаг +
-                              {preview.stepMove}
+                              Сервер начислит/спишет: Спираль {t.trackPosition} → {preview.nextTrackPosition}{" "}
+                              (шаг +{preview.stepMove}
                               {preview.eventTrackDelta !== 0
                                 ? `, клетка ${preview.eventTrackDelta > 0 ? `+${preview.eventTrackDelta}` : preview.eventTrackDelta}`
                                 : ""}
@@ -466,10 +534,13 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
                                 ? ` · ${preview.currencyDelta > 0 ? `+${preview.currencyDelta}` : preview.currencyDelta} ${template.currencyName}`
                                 : ""}
                             </p>
-                            <p className="mt-0.5 text-mu">
+                            <p className="text-mu">
+                              <strong className="text-fg">Действие за столом:</strong>{" "}
                               {selectedCell.type === "mutation"
                                 ? (selectedCell.description ?? "Розыгрыш карт рынка за столом.")
-                                : preview.summary}
+                                : preview.losePartRequired && !buyoffTeamIds.includes(t.id)
+                                  ? "Команда снимает 1 установленную деталь за столом (или отметьте «Откуп» ниже)."
+                                  : "Только переместить фишку команды по Спирали."}
                             </p>
                           </div>
                         )}
@@ -656,6 +727,7 @@ export function AdminConsolePage({ snapshot, clockOffsetMs, run, onOpenSettings 
               <TeamsBoard
                 teams={teams}
                 members={snapshot.members}
+                captainRequests={snapshot.captainRequests}
                 template={template}
                 purchaseLimit={gameState.dailyPurchaseLimit}
                 run={run}

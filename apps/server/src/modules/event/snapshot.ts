@@ -17,6 +17,7 @@ import {
   resolveDiagnosisDay,
   resolveLexicon,
   resolveMissionDay,
+  syncWarehouseItems,
   type Team,
   type TeamMemberInfo,
   TeamRoundStateSchema,
@@ -65,10 +66,16 @@ export function toTeam(
   template: GameTemplate,
   revealCode: boolean,
   revealCaptain = true,
+  currentDay = 1,
 ): Team {
   const captain = teamMembers.find((m) => m.role === "captain");
   const equippedCards = Object.fromEntries(template.slots.map((s) => [s.id, row.equipped[s.id] ?? null]));
-  const roundState = TeamRoundStateSchema.parse(row.roundState ?? {});
+  const inventory = Array.isArray(row.inventory) ? row.inventory : [];
+  const parsedRound = TeamRoundStateSchema.parse(row.roundState ?? {});
+  const roundState = {
+    ...parsedRound,
+    warehouseItems: syncWarehouseItems(inventory, parsedRound.warehouseItems, currentDay),
+  };
   return {
     id: row.id,
     name: row.name,
@@ -82,7 +89,7 @@ export function toTeam(
     boardPosition: row.boardPosition,
     purchasesToday: row.purchasesToday,
     equippedCards,
-    inventory: Array.isArray(row.inventory) ? row.inventory : [],
+    inventory,
     badges: Array.isArray(row.badges) ? row.badges : [],
     activePerkId: row.activePerkId,
     statModifiers: row.statModifiers,
@@ -128,6 +135,7 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
       template,
       isAdmin || row.id === member?.teamId,
       Boolean(identity),
+      event.currentDay,
     ),
   );
   const teams = plainTeams.map((team) => ({
@@ -141,6 +149,9 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
     sellerTeamName: teamNames.get(row.sellerTeamId) ?? "Команда",
     cardId: row.cardId,
     price: row.price,
+    ...(row.statPenalties && Object.keys(row.statPenalties).length > 0
+      ? { statPenalties: row.statPenalties }
+      : {}),
     createdAt: row.createdAt.toISOString(),
   }));
 
@@ -175,11 +186,15 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
     rulesVersion: event.rulesVersion,
     rulesUpdatedNote: event.rulesNote,
     cardStockLeft: Object.fromEntries(graph.stockRows.map((s) => [s.cardId, s.left])),
-    cardSoldTo: Object.fromEntries(
-      graph.stockRows
-        .filter((s) => s.left === 0 && s.soldToTeamId)
-        .map((s) => [s.cardId, teamNames.get(s.soldToTeamId ?? "") ?? "другая команда"]),
-    ),
+    cardSoldTo:
+      isAdmin || template.features.showMarketBuyer
+        ? Object.fromEntries(
+            graph.stockRows
+              .filter((s) => s.left === 0 && s.soldToTeamId)
+              .map((s) => [s.cardId, teamNames.get(s.soldToTeamId ?? "") ?? "другая команда"]),
+          )
+        : {},
+    dynamicThresholdNote: event.roundState?.dynamicThresholdNote ?? null,
     roundMode,
     roundEngine,
     revealedConditionId,
@@ -243,6 +258,18 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
         listingId: p.listingId ?? null,
         fromName: p.fromName,
         createdAt: p.createdAt.toISOString(),
+      })),
+    captainRequests: (graph.captainRequestRows ?? [])
+      .filter((r) => isAdmin || (member && r.teamId === member.teamId))
+      .map((r) => ({
+        id: r.id,
+        teamId: r.teamId,
+        teamName: teamNames.get(r.teamId) ?? "Команда",
+        fromUserId: r.fromUserId,
+        fromName: r.fromName,
+        fromUsername: r.fromUsername ?? null,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
       })),
     feed: feedRows.slice(0, 40).map((f) => ({
       id: f.id,

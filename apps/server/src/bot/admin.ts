@@ -2,9 +2,10 @@ import { resolveDayEngine } from "@stem/shared";
 import { and, eq } from "drizzle-orm";
 import { type Bot, type Context, InlineKeyboard } from "grammy";
 import { type AdminComposeDraft, events, members } from "../db/schema.js";
-import { broadcastMessage } from "../modules/admin/service.js";
+import { broadcastMessage, decideCaptainRequest } from "../modules/admin/service.js";
 import { activeEventId, loadEvent } from "../modules/event/repository.js";
 import { buildLiveState, normalizeTemplate } from "../modules/event/snapshot.js";
+import { DomainError } from "../shared/errors.js";
 import { runtime } from "../shared/runtime.js";
 import {
   escapeHtml,
@@ -13,6 +14,14 @@ import {
   formatPhaseStatus,
   withUrlQuery,
 } from "./format.js";
+
+const ADMIN_BOT_VIEWER = {
+  userId: 0,
+  displayName: "Ведущий",
+  username: null,
+  isAdmin: true,
+  botSurface: "admin" as const,
+};
 
 const QUICK_PRESETS = [
   { label: "Магазин через 5 мин", text: "Через 5 минут открываем магазин — готовьте план покупок." },
@@ -94,10 +103,14 @@ async function renderAdminHome(adminWebAppUrl: string) {
   }
 
   const [state, event, reach] = await Promise.all([
-    buildLiveState(runtime().db, eventId),
+    buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER),
     loadEvent(runtime().db, eventId),
     loadReachableStats(eventId),
   ]);
+  const pendingCaps = state.captainRequests ?? [];
+  if (pendingCaps.length > 0) {
+    keyboard.row().text(`Заявки капитанов (${pendingCaps.length})`, "adm:caps");
+  }
   const template = normalizeTemplate(event.template);
   const engine = resolveDayEngine(template, state.gameState.currentDay);
   const engineTitle =
@@ -112,10 +125,50 @@ async function renderAdminHome(adminWebAppUrl: string) {
     `<b>Студия ведущего · ${escapeHtml(event.title)}</b>\n` +
     `День ${state.gameState.currentDay} из ${template.totalDays} (${engineTitle}) · ${escapeHtml(phaseLine)}\n\n` +
     `Команд: <b>${state.teams.length}</b> · в клиентском боте: <b>${reach.reachable} из ${reach.total}</b>\n` +
+    (pendingCaps.length > 0 ? `Ожидают подтверждения капитана: <b>${pendingCaps.length}</b>\n` : "") +
     `Баланс смены: <b>${state.liveBalance.healthScore}/100</b> (${escapeHtml(state.liveBalance.momentumLabel)})\n` +
     escapeHtml(state.liveBalance.summary);
 
   return { text, keyboard };
+}
+
+async function renderCaptainRequests(adminWebAppUrl: string) {
+  const eventId = await activeEventId(runtime().db);
+  if (!eventId) {
+    return {
+      text: "Активная смена не найдена.",
+      keyboard: new InlineKeyboard().webApp("Открыть пульт урока", adminWebAppUrl),
+    };
+  }
+  const state = await buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER);
+  const pending = state.captainRequests ?? [];
+  const keyboard = new InlineKeyboard();
+
+  if (pending.length === 0) {
+    keyboard
+      .webApp("Команды в Студии", withUrlQuery(adminWebAppUrl, "/?tab=teams"))
+      .row()
+      .text("К главному меню", "adm:home");
+    return {
+      text: "<b>Заявки на капитанство</b>\nСейчас нет активных заявок.\nВы также можете назначить капитана напрямую во вкладке «Команды» Студии (в том числе по Telegram ID).",
+      keyboard,
+    };
+  }
+
+  const lines = ["<b>Заявки на смену капитана</b>", ""];
+  for (const req of pending) {
+    const handle = req.fromUsername ? ` (@${escapeHtml(req.fromUsername)})` : "";
+    lines.push(
+      `• Команда <b>«${escapeHtml(req.teamName)}»</b>: ${escapeHtml(req.fromName)}${handle} · ID <code>${req.fromUserId}</code>`,
+    );
+    keyboard
+      .text(`Одобрить · ${req.teamName}`, `adm:cap:ok:${req.id}`)
+      .text("Отклонить", `adm:cap:no:${req.id}`)
+      .row();
+  }
+  keyboard.webApp("Команды в Студии", withUrlQuery(adminWebAppUrl, "/?tab=teams")).text("Назад", "adm:home");
+
+  return { text: lines.join("\n"), keyboard };
 }
 
 async function renderAdminPulse(adminWebAppUrl: string) {
@@ -127,7 +180,7 @@ async function renderAdminPulse(adminWebAppUrl: string) {
     };
   }
   const [state, reach] = await Promise.all([
-    buildLiveState(runtime().db, eventId),
+    buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER),
     loadReachableStats(eventId),
   ]);
   const readySlots = state.teams.reduce((acc, t) => acc + (t.roundState?.readySlots.length ?? 0), 0);
@@ -136,18 +189,22 @@ async function renderAdminPulse(adminWebAppUrl: string) {
     state.gameState.roundMode,
     state.gameState.phaseEndsAt,
   );
+  const pendingCaps = state.captainRequests ?? [];
   const keyboard = new InlineKeyboard()
     .webApp("Открыть пульт урока", adminWebAppUrl)
     .row()
     .text("Написать командам", "adm:msg")
-    .text("Обновить", "adm:pulse")
-    .row()
-    .text("К главному меню", "adm:home");
+    .text("Обновить", "adm:pulse");
+  if (pendingCaps.length > 0) {
+    keyboard.row().text(`Заявки капитанов (${pendingCaps.length})`, "adm:caps");
+  }
+  keyboard.row().text("К главному меню", "adm:home");
 
   const text =
     `<b>Пульс зала · День ${state.gameState.currentDay}</b>\n` +
     `• Статус: <b>${escapeHtml(phaseLine)}</b>\n` +
     `• Команд: <b>${state.teams.length}</b> · в боте на связи: <b>${reach.reachable}/${reach.total}</b>\n` +
+    (pendingCaps.length > 0 ? `• Заявки на капитанство: <b>${pendingCaps.length}</b>\n` : "") +
     `• Ответов в раунде: ${readySlots} из ${state.teams.length * 5}\n` +
     `• Биржа: ${state.listings.length} · аукционы: ${state.auctions.length}`;
   return { text, keyboard };
@@ -183,7 +240,7 @@ async function renderAdminBalance(adminWebAppUrl: string) {
 
 async function renderTargetPicker(eventId: string) {
   const [state, reach] = await Promise.all([
-    buildLiveState(runtime().db, eventId),
+    buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER),
     loadReachableStats(eventId),
   ]);
   const keyboard = new InlineKeyboard().text(`Всем командам (${reach.reachable} чел.)`, "adm:msg:t:all");
@@ -207,7 +264,7 @@ async function renderTargetPicker(eventId: string) {
 
 async function renderTextPrompt(eventId: string, draft: AdminComposeDraft) {
   const [state, reach] = await Promise.all([
-    buildLiveState(runtime().db, eventId),
+    buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER),
     loadReachableStats(eventId),
   ]);
   const team = draft.target === "all" ? null : state.teams.find((t) => t.id === draft.target);
@@ -228,7 +285,7 @@ async function renderTextPrompt(eventId: string, draft: AdminComposeDraft) {
 
 async function renderPreview(eventId: string, draft: AdminComposeDraft, senderName: string) {
   const [state, reach] = await Promise.all([
-    buildLiveState(runtime().db, eventId),
+    buildLiveState(runtime().db, eventId, ADMIN_BOT_VIEWER),
     loadReachableStats(eventId),
   ]);
   const team = draft.target === "all" ? null : state.teams.find((t) => t.id === draft.target);
@@ -297,6 +354,11 @@ export function registerAdminHandlers(bot: Bot, adminWebAppUrl: string, adminIds
     await ctx.reply(view.text, { parse_mode: "HTML", reply_markup: view.keyboard });
   });
 
+  bot.command("captains", async (ctx) => {
+    const view = await renderCaptainRequests(adminWebAppUrl);
+    await ctx.reply(view.text, { parse_mode: "HTML", reply_markup: view.keyboard });
+  });
+
   const handleMsgCommand = async (ctx: Context & { match?: string }) => {
     const eventId = await activeEventId(runtime().db);
     if (!eventId) {
@@ -342,6 +404,46 @@ export function registerAdminHandlers(bot: Bot, adminWebAppUrl: string, adminIds
   bot.callbackQuery("adm:balance", async (ctx) => {
     await ctx.answerCallbackQuery({ text: "Баланс обновлён" });
     const view = await renderAdminBalance(adminWebAppUrl);
+    await editOrReplyHtml(ctx, view.text, view.keyboard);
+  });
+
+  bot.callbackQuery("adm:caps", async (ctx) => {
+    await ctx.answerCallbackQuery();
+    const view = await renderCaptainRequests(adminWebAppUrl);
+    await editOrReplyHtml(ctx, view.text, view.keyboard);
+  });
+
+  bot.callbackQuery(/^adm:cap:(ok|no):(.+)$/, async (ctx) => {
+    const eventId = await activeEventId(runtime().db);
+    if (!eventId) {
+      await ctx.answerCallbackQuery({ text: "Нет активной смены", show_alert: true });
+      return;
+    }
+    const decision = ctx.match[1] === "ok" ? "approve" : "reject";
+    const requestId = ctx.match[2] ?? "";
+    const displayName = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(" ") || "Ведущий";
+    try {
+      await decideCaptainRequest(
+        {
+          eventId,
+          actor: {
+            userId: ctx.from.id,
+            displayName,
+            username: ctx.from.username ?? null,
+            isAdmin: true,
+            botSurface: "admin",
+          },
+        },
+        { requestId, decision },
+      );
+      await ctx.answerCallbackQuery({
+        text: decision === "approve" ? "Новый капитан назначен" : "Заявка отклонена",
+      });
+    } catch (err) {
+      const msg = err instanceof DomainError ? err.message : "Ошибка при обработке заявки";
+      await ctx.answerCallbackQuery({ text: msg, show_alert: true });
+    }
+    const view = await renderCaptainRequests(adminWebAppUrl);
     await editOrReplyHtml(ctx, view.text, view.keyboard);
   });
 

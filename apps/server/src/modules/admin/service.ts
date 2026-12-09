@@ -1,7 +1,13 @@
 import { randomInt, randomUUID } from "node:crypto";
 import {
+  advanceWarehouseDecay,
   analyzeGeneratedMarket,
+  type BoardCell,
+  BoardCellSchema,
+  buildRoverBoardCells,
+  buildRoverBoardFromSeed,
   type CardItem,
+  computeDynamicBoardCellsForDay,
   computeEffectiveMissionStats,
   computeEquippedCircuitLoad,
   type DayScheduleItem,
@@ -13,6 +19,7 @@ import {
   type LoreBriefing,
   type MarketGenerationInput,
   type QuickFixKind,
+  ROVER_FIELD_VARIANTS,
   ROVER_SPRINT_TEMPLATE,
   resolveBoardTurn,
   resolveDayEngine,
@@ -21,6 +28,7 @@ import {
   type ShiftPhase,
   type ShiftWizardInput,
   slugifyCardName,
+  syncWarehouseItems,
   TeamRoundStateSchema,
   type TemplateLexicon,
   usesPhysicalBoard,
@@ -31,6 +39,7 @@ import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { formatBroadcastHtml } from "../../bot/format.js";
 import {
   auctions,
+  captainRequests,
   cardStock,
   events,
   ledger,
@@ -176,30 +185,23 @@ export function nextDay(options: MutationOptions, expectedDay?: number) {
       throw new DomainError("День уже сменился. Проверьте текущий этап.", 409);
     const day = ctx.event.currentDay + 1;
     if (day > template.totalDays) throw new DomainError("Это был финальный день смены");
-    await ctx.tx
-      .update(events)
-      .set({
-        currentDay: day,
-        currentPhase: "scoring",
-        phaseEndsAt: null,
-        roundState: {
-          mode: "idle",
-          secretConditionId: null,
-          revealedConditionId: null,
-          blindEndsAt: null,
-          lastRewardBatch: null,
-        },
-      })
-      .where(eq(events.id, ctx.event.id));
+
     const teamRows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
     for (const row of teamRows) {
       const prev = TeamRoundStateSchema.parse(row.roundState ?? {});
+      const decay = advanceWarehouseDecay({
+        inventory: row.inventory,
+        items: prev.warehouseItems,
+        template,
+        nextDay: day,
+      });
       await ctx.tx
         .update(teams)
         .set({
           purchasesToday: 0,
           roundState: {
             ...prev,
+            warehouseItems: decay.items,
             readySlots: [],
             pingedSlots: [],
             usedProbes: [],
@@ -212,11 +214,75 @@ export function nextDay(options: MutationOptions, expectedDay?: number) {
           },
         })
         .where(eq(teams.id, row.id));
+      if (decay.decayedCount > 0) {
+        const summary = decay.changes.map((c) => `«${c.cardName}» (${c.statLabel} → ${c.toVal})`).join(", ");
+        ctx.log({
+          teamId: row.id,
+          kind: "warehouse-decay",
+          data: { day, count: decay.decayedCount, summary },
+        });
+        ctx.alert({
+          target: "team",
+          teamId: row.id,
+          text: `Склад (день ${day}): детали без установки потеряли 1 ед. характеристики — ${summary}. Установите их в сборку или выставьте на биржу.`,
+          silent: true,
+          ctaLabel: "Открыть склад",
+          ctaPath: "/",
+        });
+      }
     }
+
+    let nextTemplate = template;
+    let baseBoardCells = ctx.event.roundState?.baseBoardCells
+      ? ctx.event.roundState.baseBoardCells.map((c) => BoardCellSchema.parse(c))
+      : null;
+    let dynamicThresholdNote: string | null = null;
+
+    if (
+      template.features.dynamicCellThresholds &&
+      usesPhysicalBoard(template, resolveDayEngine(template, day))
+    ) {
+      if (!baseBoardCells || baseBoardCells.length !== template.boardCells.length) {
+        baseBoardCells = template.boardCells;
+      }
+      const updatedTeamRows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
+      const computedTeams = updatedTeamRows.map((row) => toTeam(row, [], template, false));
+      const dynamic = computeDynamicBoardCellsForDay({
+        baseCells: baseBoardCells,
+        teams: computedTeams,
+        template,
+        day,
+      });
+      nextTemplate = { ...template, boardCells: dynamic.cells };
+      dynamicThresholdNote = dynamic.summary;
+    } else if (baseBoardCells && baseBoardCells.length === template.boardCells.length) {
+      nextTemplate = { ...template, boardCells: baseBoardCells };
+    }
+
+    await ctx.tx
+      .update(events)
+      .set({
+        currentDay: day,
+        currentPhase: "scoring",
+        phaseEndsAt: null,
+        template: nextTemplate,
+        ...(nextTemplate !== template ? { rulesVersion: ctx.event.rulesVersion + 1 } : {}),
+        roundState: {
+          mode: "idle",
+          secretConditionId: null,
+          revealedConditionId: null,
+          blindEndsAt: null,
+          lastRewardBatch: null,
+          baseBoardCells: baseBoardCells ?? undefined,
+          dynamicThresholdNote,
+        },
+      })
+      .where(eq(events.id, ctx.event.id));
+    if (nextTemplate !== template) ctx.rulesChanged();
     ctx.log({ kind: "day", data: { day } });
 
-    const briefing = template.dayBriefings.find((b) => b.day === day);
-    if (template.features.storyBriefings && briefing) {
+    const briefing = nextTemplate.dayBriefings.find((b) => b.day === day);
+    if (nextTemplate.features.storyBriefings && briefing) {
       ctx.alert({
         target: "all-teams",
         text: `${briefing.title}\n\n${briefing.story}${briefing.challengeTitle ? `\n\nОриентир дня: ${briefing.challengeTitle}` : ""}`,
@@ -344,7 +410,36 @@ export function updateFeatures(options: MutationOptions, patch: Partial<FeatureF
   return mutateEvent(options, async (ctx) => {
     const current = normalizeTemplate(ctx.event.template);
     const nextFeatures: FeatureFlags = { ...current.features, ...patch };
-    const nextTemplate = { ...current, features: nextFeatures };
+    let nextBoardCells: BoardCell[] = current.boardCells;
+    let baseBoardCells = ctx.event.roundState?.baseBoardCells
+      ? ctx.event.roundState.baseBoardCells.map((c) => BoardCellSchema.parse(c))
+      : null;
+    let dynamicThresholdNote = ctx.event.roundState?.dynamicThresholdNote ?? null;
+
+    if (patch.dynamicCellThresholds !== undefined) {
+      if (nextFeatures.dynamicCellThresholds) {
+        if (!baseBoardCells || baseBoardCells.length !== current.boardCells.length) {
+          baseBoardCells = current.boardCells;
+        }
+        const teamRows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
+        const computedTeams = teamRows.map((r) => toTeam(r, [], current, false));
+        const dynamic = computeDynamicBoardCellsForDay({
+          baseCells: baseBoardCells,
+          teams: computedTeams,
+          template: current,
+          day: ctx.event.currentDay,
+        });
+        nextBoardCells = dynamic.cells;
+        dynamicThresholdNote = dynamic.summary;
+      } else {
+        if (baseBoardCells && baseBoardCells.length === current.boardCells.length) {
+          nextBoardCells = baseBoardCells;
+        }
+        dynamicThresholdNote = null;
+      }
+    }
+
+    const nextTemplate = { ...current, features: nextFeatures, boardCells: nextBoardCells };
     const rulesVersion = ctx.event.rulesVersion + 1;
     await ctx.tx
       .update(events)
@@ -352,6 +447,11 @@ export function updateFeatures(options: MutationOptions, patch: Partial<FeatureF
         template: nextTemplate,
         rulesVersion,
         rulesNote: `Обновлены механики смены (v${rulesVersion})`,
+        roundState: {
+          ...(ctx.event.roundState ?? {}),
+          baseBoardCells: baseBoardCells ?? undefined,
+          dynamicThresholdNote,
+        },
       })
       .where(eq(events.id, ctx.event.id));
     ctx.rulesChanged();
@@ -409,7 +509,7 @@ export function upsertCard(
       })
       .where(eq(events.id, ctx.event.id));
 
-    const targetStockLeft = input.stockLeft ?? card.stock;
+    const targetStockLeft = Math.max(0, input.stockLeft ?? card.stock);
     const [existingStock] = await ctx.tx
       .select()
       .from(cardStock)
@@ -417,12 +517,15 @@ export function upsertCard(
     if (existingStock) {
       await ctx.tx
         .update(cardStock)
-        .set({ left: Math.max(0, targetStockLeft) })
+        .set({
+          left: targetStockLeft,
+          ...(targetStockLeft > 0 ? { soldToTeamId: null } : {}),
+        })
         .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id)));
     } else {
       await ctx.tx
         .insert(cardStock)
-        .values({ eventId: ctx.event.id, cardId: card.id, left: Math.max(0, targetStockLeft) });
+        .values({ eventId: ctx.event.id, cardId: card.id, left: targetStockLeft });
     }
 
     ctx.rulesChanged();
@@ -496,9 +599,13 @@ export function applyQuickFix(options: MutationOptions, fix: QuickFixKind) {
           .from(cardStock)
           .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id)));
         if (st) {
+          const nextLeft = st.left + fix.amount;
           await ctx.tx
             .update(cardStock)
-            .set({ left: st.left + fix.amount })
+            .set({
+              left: nextLeft,
+              ...(nextLeft > 0 ? { soldToTeamId: null } : {}),
+            })
             .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id)));
         }
       }
@@ -644,12 +751,33 @@ export function closeAuctionNow(options: MutationOptions, auctionId: string) {
         const nextEquipped =
           card && slotEmpty ? { ...winner.equipped, [card.slotId]: card.id } : winner.equipped;
         const nextInventory = card && slotEmpty ? winner.inventory : [...winner.inventory, lot.cardId];
+        const prevRound = TeamRoundStateSchema.parse(winner.roundState ?? {});
+        const syncedWarehouse = syncWarehouseItems(
+          winner.inventory,
+          prevRound.warehouseItems,
+          ctx.event.currentDay,
+        );
+        const nextWarehouseItems =
+          card && slotEmpty
+            ? syncedWarehouse
+            : [
+                ...syncedWarehouse,
+                {
+                  id: `wh-${randomUUID()}`,
+                  cardId: lot.cardId,
+                  storedDay: ctx.event.currentDay,
+                  idleDays: 0,
+                  statPenalties: {},
+                  lastDecayedDay: 0,
+                },
+              ];
         await ctx.tx
           .update(teams)
           .set({
             heldCurrency: Math.max(0, winner.heldCurrency - lot.currentBid),
             equipped: nextEquipped,
             inventory: nextInventory,
+            roundState: { ...prevRound, warehouseItems: nextWarehouseItems },
           })
           .where(eq(teams.id, winner.id));
         ctx.log({
@@ -807,6 +935,11 @@ export async function createShiftFromWizard(options: MutationOptions, input: Shi
     (input.daySchedule.length !== input.totalDays || input.daySchedule.some((d, i) => d.day !== i + 1))
   )
     throw new DomainError("Проверьте расписание", 400);
+  const selectedVariant =
+    input.boardVariantId && base.eventKey === "rovers"
+      ? ROVER_FIELD_VARIANTS.find((v) => v.id === input.boardVariantId)
+      : undefined;
+
   let customTemplate = normalizeTemplate({
     ...base,
     id: `${base.id}-${Date.now().toString(36)}`,
@@ -814,10 +947,19 @@ export async function createShiftFromWizard(options: MutationOptions, input: Shi
     theme: input.theme.trim(),
     totalDays: input.totalDays,
     totalPoints: input.totalDays,
+    dailyPurchaseLimit:
+      input.dailyPurchaseLimit !== undefined ? input.dailyPurchaseLimit : base.dailyPurchaseLimit,
     features: { ...base.features, ...input.features },
     coverId: input.coverId,
     eventTag: `${input.title.trim().toUpperCase()} · ${input.totalDays} ДН.`,
     daySchedule: input.daySchedule ?? base.daySchedule,
+    ...(selectedVariant
+      ? {
+          boardCells: buildRoverBoardCells(selectedVariant.cells),
+          boardVariantId: selectedVariant.id,
+          boardSeed: selectedVariant.seed,
+        }
+      : {}),
     cards: cards.map((c) => ({
       ...c,
       dayAvailable: Math.min(input.totalDays, c.dayAvailable),
@@ -916,18 +1058,217 @@ export function createTeam(options: MutationOptions, input: { name: string }) {
 export function setCaptain(options: MutationOptions, input: { teamId: string; userId: number }) {
   return mutateEvent(options, async (ctx) => {
     const team = await requireTeam(ctx.tx, ctx.event.id, input.teamId);
-    const [target] = await ctx.tx
+    const [memberInShift] = await ctx.tx
       .select()
       .from(members)
-      .where(and(eq(members.teamId, team.id), eq(members.userId, input.userId)));
-    if (!target) throw new DomainError("Участник не найден в команде", 404);
+      .where(and(eq(members.eventId, ctx.event.id), eq(members.userId, input.userId)));
+    if (!memberInShift) {
+      throw new DomainError(`Участник с Telegram ID ${input.userId} ещё не присоединился к этой смене`, 404);
+    }
+    if (memberInShift.teamId !== team.id) {
+      throw new DomainError("Этот участник состоит в другой команде смены", 409);
+    }
+
     await ctx.tx.update(members).set({ role: "member" }).where(eq(members.teamId, team.id));
     await ctx.tx
       .update(members)
       .set({ role: "captain" })
       .where(and(eq(members.teamId, team.id), eq(members.userId, input.userId)));
-    ctx.log({ teamId: team.id, kind: "captain", data: { displayName: target.displayName } });
-    return { teamId: team.id };
+
+    await ctx.tx
+      .update(captainRequests)
+      .set({ status: "approved", decidedBy: options.actor.userId })
+      .where(
+        and(
+          eq(captainRequests.eventId, ctx.event.id),
+          eq(captainRequests.teamId, team.id),
+          eq(captainRequests.fromUserId, input.userId),
+          eq(captainRequests.status, "pending"),
+        ),
+      );
+    await ctx.tx
+      .update(captainRequests)
+      .set({ status: "rejected", decidedBy: options.actor.userId })
+      .where(
+        and(
+          eq(captainRequests.eventId, ctx.event.id),
+          eq(captainRequests.teamId, team.id),
+          eq(captainRequests.status, "pending"),
+        ),
+      );
+
+    ctx.log({
+      teamId: team.id,
+      kind: "captain",
+      data: { displayName: memberInShift.displayName, userId: memberInShift.userId },
+    });
+    ctx.alert({
+      target: "team",
+      teamId: team.id,
+      text: `Ведущий назначил нового капитана команды «${team.name}»: ${memberInShift.displayName}.`,
+      silent: true,
+      ctaLabel: "Открыть команду",
+      ctaPath: "/",
+    });
+    return { teamId: team.id, captainUserId: memberInShift.userId };
+  });
+}
+
+export function decideCaptainRequest(
+  options: MutationOptions,
+  input: { requestId: string; decision: "approve" | "reject" },
+) {
+  return mutateEvent(options, async (ctx) => {
+    const [requestRow] = await ctx.tx
+      .select()
+      .from(captainRequests)
+      .where(and(eq(captainRequests.id, input.requestId), eq(captainRequests.eventId, ctx.event.id)))
+      .for("update");
+    if (!requestRow) throw new DomainError("Заявка на капитанство не найдена", 404);
+    if (requestRow.status !== "pending") throw new DomainError("Заявка уже обработана", 409);
+
+    const team = await requireTeam(ctx.tx, ctx.event.id, requestRow.teamId);
+
+    if (input.decision === "reject") {
+      await ctx.tx
+        .update(captainRequests)
+        .set({ status: "rejected", decidedBy: options.actor.userId })
+        .where(eq(captainRequests.id, requestRow.id));
+      ctx.log({
+        teamId: team.id,
+        kind: "captain-rejected",
+        data: { displayName: requestRow.fromName, userId: requestRow.fromUserId },
+      });
+      ctx.alert({
+        target: "team",
+        teamId: team.id,
+        text: `Заявка ${requestRow.fromName} на роль капитана отклонена ведущим. Текущий капитан остаётся прежним.`,
+        silent: true,
+        ctaLabel: "Открыть команду",
+        ctaPath: "/",
+      });
+      return { status: "rejected" as const, teamId: team.id };
+    }
+
+    const [target] = await ctx.tx
+      .select()
+      .from(members)
+      .where(
+        and(
+          eq(members.eventId, ctx.event.id),
+          eq(members.teamId, team.id),
+          eq(members.userId, requestRow.fromUserId),
+        ),
+      );
+    if (!target) {
+      await ctx.tx
+        .update(captainRequests)
+        .set({ status: "rejected", decidedBy: options.actor.userId })
+        .where(eq(captainRequests.id, requestRow.id));
+      throw new DomainError("Участник уже покинул команду", 409);
+    }
+
+    await ctx.tx.update(members).set({ role: "member" }).where(eq(members.teamId, team.id));
+    await ctx.tx
+      .update(members)
+      .set({ role: "captain" })
+      .where(and(eq(members.teamId, team.id), eq(members.userId, target.userId)));
+
+    await ctx.tx
+      .update(captainRequests)
+      .set({ status: "approved", decidedBy: options.actor.userId })
+      .where(eq(captainRequests.id, requestRow.id));
+    await ctx.tx
+      .update(captainRequests)
+      .set({ status: "rejected", decidedBy: options.actor.userId })
+      .where(
+        and(
+          eq(captainRequests.eventId, ctx.event.id),
+          eq(captainRequests.teamId, team.id),
+          eq(captainRequests.status, "pending"),
+        ),
+      );
+
+    ctx.log({
+      teamId: team.id,
+      kind: "captain",
+      data: { displayName: target.displayName, userId: target.userId },
+    });
+    ctx.alert({
+      target: "team",
+      teamId: team.id,
+      text: `Заявка одобрена! Новый капитан команды «${team.name}»: ${target.displayName}.`,
+      ctaLabel: "Открыть команду",
+      ctaPath: "/",
+    });
+    return { status: "approved" as const, teamId: team.id, captainUserId: target.userId };
+  });
+}
+
+export function selectBoardVariant(options: MutationOptions, input: { variantId?: string; seed?: number }) {
+  return mutateEvent(options, async (ctx) => {
+    const current = normalizeTemplate(ctx.event.template);
+    let baseCells: BoardCell[];
+    let boardVariantId: string | undefined;
+    let boardSeed: number;
+    let label: string;
+
+    if (input.variantId) {
+      const preset = ROVER_FIELD_VARIANTS.find((v) => v.id === input.variantId);
+      if (!preset) throw new DomainError("Пресет раскладки поля не найден", 404);
+      baseCells = buildRoverBoardCells(preset.cells);
+      boardVariantId = preset.id;
+      boardSeed = preset.seed;
+      label = preset.title;
+    } else if (input.seed !== undefined) {
+      boardSeed = Math.trunc(input.seed);
+      const generated = buildRoverBoardFromSeed(boardSeed);
+      baseCells = generated.cells;
+      boardVariantId = generated.variantId;
+      label = generated.title;
+    } else {
+      throw new DomainError("Выберите пресет или укажите числовой сид", 400);
+    }
+
+    let activeCells = baseCells;
+    let dynamicThresholdNote: string | null = null;
+    if (current.features.dynamicCellThresholds) {
+      const teamRows = await ctx.tx.select().from(teams).where(eq(teams.eventId, ctx.event.id));
+      const computedTeams = teamRows.map((r) => toTeam(r, [], current, false));
+      const dynamic = computeDynamicBoardCellsForDay({
+        baseCells,
+        teams: computedTeams,
+        template: { ...current, boardSeed },
+        day: ctx.event.currentDay,
+        seed: boardSeed,
+      });
+      activeCells = dynamic.cells;
+      dynamicThresholdNote = dynamic.summary;
+    }
+
+    const nextTemplate = normalizeTemplate({
+      ...current,
+      boardCells: activeCells,
+      boardVariantId,
+      boardSeed,
+    });
+    const rulesVersion = ctx.event.rulesVersion + 1;
+    await ctx.tx
+      .update(events)
+      .set({
+        template: nextTemplate,
+        rulesVersion,
+        rulesNote: `Обновлена раскладка поля: ${label}`,
+        roundState: {
+          ...(ctx.event.roundState ?? {}),
+          baseBoardCells: baseCells,
+          dynamicThresholdNote,
+        },
+      })
+      .where(eq(events.id, ctx.event.id));
+    ctx.rulesChanged();
+    ctx.log({ kind: "board-updated", data: { label, boardVariantId, boardSeed } });
+    return { boardVariantId, boardSeed, label };
   });
 }
 
@@ -948,6 +1289,8 @@ export function resetEvent(options: MutationOptions, input: { templateId?: strin
       : normalizeTemplate(ctx.event.template);
     if (!template) throw new DomainError("Шаблон не найден", 404);
     await ctx.tx.delete(proposals).where(eq(proposals.eventId, ctx.event.id));
+    await ctx.tx.delete(marketDrafts).where(eq(marketDrafts.eventId, ctx.event.id));
+    await ctx.tx.delete(captainRequests).where(eq(captainRequests.eventId, ctx.event.id));
     await resetEventContent(ctx.tx, ctx.event.id, template, input.demoTeams);
     const rulesVersion = ctx.event.rulesVersion + 1;
     await ctx.tx

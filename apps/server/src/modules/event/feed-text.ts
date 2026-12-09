@@ -70,6 +70,14 @@ export function describeLedger(entry: LedgerLike, template: GameTemplate): strin
       return "Смена перезапущена";
     case "captain":
       return `Новый капитан: ${String(d.displayName ?? "")}`;
+    case "captain-request":
+      return `Заявка на роль капитана от ${String(d.fromName ?? "участника")}`;
+    case "captain-rejected":
+      return `Заявка на капитанство от ${String(d.fromName ?? "участника")} отклонена`;
+    case "warehouse-decay":
+      return `Износ на складе: ${String(d.summary ?? "снижена характеристика неиспользуемой детали")}`;
+    case "board-updated":
+      return `Обновлена раскладка игрового поля (${String(d.title ?? "новый вариант")})`;
     case "member-removed":
       return "Участник исключён из команды";
     case "settings":

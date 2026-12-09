@@ -1,10 +1,15 @@
 import type { GameTemplate } from "@stem/shared";
-import { Copy, QrCode } from "lucide-react";
+import { Copy, Crown, QrCode } from "lucide-react";
 import { useState } from "react";
 import { renderSVG } from "uqr";
 import { AssemblyStage } from "../../../entities/assembly/index.js";
-import type { TeamMemberInfo, TeamWithStats } from "../../../entities/game/index.js";
-import { CreateTeamForm, renameTeam, TeamAdminActions } from "../../../features/manage-team/index.js";
+import type { CaptainRequestInfo, TeamMemberInfo, TeamWithStats } from "../../../entities/game/index.js";
+import {
+  CreateTeamForm,
+  decideCaptainRequest,
+  renameTeam,
+  TeamAdminActions,
+} from "../../../features/manage-team/index.js";
 import type { RunAction } from "../../../shared/lib/index.js";
 import {
   BuySlots,
@@ -18,12 +23,20 @@ import {
 interface TeamsBoardProps {
   teams: TeamWithStats[];
   members: Record<string, TeamMemberInfo[]>;
+  captainRequests?: CaptainRequestInfo[];
   template: GameTemplate;
   purchaseLimit: number | null;
   run: RunAction;
 }
 
-export function TeamsBoard({ teams, members, template, purchaseLimit, run }: TeamsBoardProps) {
+export function TeamsBoard({
+  teams,
+  members,
+  captainRequests = [],
+  template,
+  purchaseLimit,
+  run,
+}: TeamsBoardProps) {
   const ranked = [...teams].sort((a, b) => b.trackPosition - a.trackPosition);
   const [qrTeam, setQrTeam] = useState<TeamWithStats | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -43,8 +56,54 @@ export function TeamsBoard({ teams, members, template, purchaseLimit, run }: Tea
       })
     : "";
 
+  const pendingRequests = captainRequests.filter((r) => r.status === "pending");
+
   return (
     <>
+      {pendingRequests.length > 0 && (
+        <ModuleCard
+          title={`Заявки на капитанство (${pendingRequests.length})`}
+          subtitle="Участники просят передать им права капитана команды"
+        >
+          <div className="space-y-2.5">
+            {pendingRequests.map((req) => (
+              <div
+                key={req.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ac/45 bg-sf2 p-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="flex items-center gap-1.5 text-sm font-bold text-fg">
+                    <Crown className="h-4 w-4 shrink-0 text-ac" />
+                    <span>Команда «{req.teamName}»</span>
+                  </p>
+                  <p className="text-xs text-mu">
+                    Кандидат: <strong className="text-fg">{req.fromName}</strong>
+                    {req.fromUsername ? ` (@${req.fromUsername})` : ""} · ID{" "}
+                    <span className="font-mono text-fg">{req.fromUserId}</span>
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void run(() => decideCaptainRequest(req.id, "approve"))}
+                    className="min-h-[44px] rounded-xl bg-ac px-3.5 text-xs font-bold text-acfg"
+                  >
+                    Одобрить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void run(() => decideCaptainRequest(req.id, "reject"))}
+                    className="min-h-[44px] rounded-xl border border-ln bg-sf px-3.5 text-xs font-bold text-fg"
+                  >
+                    Отклонить
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </ModuleCard>
+      )}
+
       <ModuleCard title="Команды" subtitle={`${teams.length} в смене · коды и QR для входа участников`}>
         <div className="space-y-3">
           <CreateTeamForm run={run} />

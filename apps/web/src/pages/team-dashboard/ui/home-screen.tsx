@@ -10,20 +10,14 @@ import {
   resolveMissionDay,
   TeamRoundStateSchema,
   usesPhysicalBoard,
-  validateP2PPrice,
 } from "@stem/shared";
 import { Download, Flag, Package, ShoppingBag, Store, Zap } from "lucide-react";
 import { useRef, useState } from "react";
 import { AssemblyStage, PackIllustration, PartSticker } from "../../../entities/assembly/index.js";
 import type { GameSnapshot, TeamWithStats } from "../../../entities/game/index.js";
-import {
-  buyCard,
-  createP2PListing,
-  equipFromInventory,
-  proposeCard,
-} from "../../../features/purchase/index.js";
+import { buyCard, equipFromInventory, proposeCard } from "../../../features/purchase/index.js";
 import { type RunAction, useTelegram } from "../../../shared/lib/index.js";
-import { BottomSheet, Coin, ResourceMeter, StatImpactPills, sectorName } from "../../../shared/ui/index.js";
+import { BottomSheet, ResourceMeter, StatImpactPills, sectorName } from "../../../shared/ui/index.js";
 import { ProposalsInbox } from "../../../widgets/proposals-inbox/index.js";
 import type { HelpKey } from "../lib/rules-sections.js";
 import { RoundScreen } from "./round-screen.js";
@@ -37,6 +31,8 @@ interface HomeScreenProps {
   run: RunAction;
   onHelp: (key: HelpKey) => void;
   onOpenMarket: (slotId: string) => void;
+  onOpenWarehouse: () => void;
+  onOpenSellModal: (card: CardItem, fromEquippedSlot?: string) => void;
   onOpenTrack: () => void;
   onOpenLore: () => void;
   onCardBought: (card: CardItem) => void;
@@ -51,6 +47,8 @@ export function HomeScreen({
   isCaptain,
   run,
   onOpenMarket,
+  onOpenWarehouse,
+  onOpenSellModal,
   onOpenLore,
   onOpenTrack,
   onCardBought,
@@ -75,9 +73,6 @@ export function HomeScreen({
 
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [previewCardId, setPreviewCardId] = useState<string | null>(null);
-  const [warehouseOpen, setWarehouseOpen] = useState(false);
-  const [sellTarget, setSellTarget] = useState<{ card: CardItem; fromEquippedSlot?: string } | null>(null);
-  const [sellPrice, setSellPrice] = useState(4);
   const [exporting, setExporting] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -107,17 +102,10 @@ export function HomeScreen({
     setPreviewCardId(team.equippedCards[slotId] ?? null);
   };
 
-  const openSellModal = (card: CardItem, fromEquippedSlot?: string) => {
-    hapticTap();
+  const handleSellFromSlot = (card: CardItem, fromEquippedSlot?: string) => {
     setSelectedSlotId(null);
-    setWarehouseOpen(false);
-    setSellTarget({ card, fromEquippedSlot });
-    setSellPrice(Math.max(1, card.price));
+    onOpenSellModal(card, fromEquippedSlot);
   };
-
-  const priceCheck = sellTarget
-    ? validateP2PPrice(sellTarget.card, sellPrice, template.features, template.currencyName)
-    : null;
 
   const handleExportPassport = async () => {
     if (!stageRef.current || exporting) return;
@@ -330,19 +318,17 @@ export function HomeScreen({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {template.features.slotInventory && (
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setWarehouseOpen(true);
-                }}
-                className="atlas-quiet flex-1"
-              >
-                <Package className="h-4 w-4 text-ac" />
-                <span>Склад ({inventoryCards.length})</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                hapticTap();
+                onOpenWarehouse();
+              }}
+              className="atlas-quiet flex-1"
+            >
+              <Package className="h-4 w-4 text-ac" />
+              <span>Склад ({inventoryCards.length})</span>
+            </button>
             <button
               type="button"
               disabled={exporting}
@@ -429,7 +415,7 @@ export function HomeScreen({
                       <button
                         type="button"
                         disabled={!marketOpen}
-                        onClick={() => openSellModal(previewCard, activeSlot.id)}
+                        onClick={() => handleSellFromSlot(previewCard, activeSlot.id)}
                         className="atlas-quiet flex-1 disabled:opacity-45"
                       >
                         <Store className="h-4 w-4 text-ac" />
@@ -500,131 +486,6 @@ export function HomeScreen({
             >
               <ShoppingBag className="h-4 w-4 text-ac" />
               <span>Открыть весь каталог и биржу</span>
-            </button>
-          </div>
-        )}
-      </BottomSheet>
-
-      <BottomSheet
-        open={warehouseOpen}
-        onClose={() => setWarehouseOpen(false)}
-        title={`Склад команды (${inventoryCards.length})`}
-      >
-        <div className="space-y-3">
-          {inventoryCards.length === 0 ? (
-            <p className="text-sm text-mu">
-              Склад пуст. Снятые или заменённые узлы сохраняются здесь бесплатно.
-            </p>
-          ) : (
-            inventoryCards.map(({ key, card }) => (
-              <div
-                key={key}
-                className="flex items-center justify-between gap-3 rounded-xl border border-ln bg-sf p-3"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <PartSticker template={template} card={card} thumbnail />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-fg">{card.name}</p>
-                    <p className="text-xs text-mu">
-                      {template.slots.find((s) => s.id === card.slotId)?.label}
-                    </p>
-                  </div>
-                </div>
-                {isCaptain && (
-                  <div className="flex shrink-0 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setWarehouseOpen(false);
-                        void run(() => equipFromInventory(card.slotId, card.id)).then((ok) => {
-                          if (ok) onToast(`«${card.name}» установлена в сборку`);
-                        });
-                      }}
-                      className="min-h-[40px] rounded-xl bg-ac px-3 text-xs font-bold text-acfg"
-                    >
-                      Поставить
-                    </button>
-                    {template.features.p2pMarket && (
-                      <button
-                        type="button"
-                        disabled={!marketOpen}
-                        onClick={() => openSellModal(card)}
-                        className="min-h-[40px] rounded-xl border border-ln bg-sf2 px-2.5 text-xs font-bold text-fg disabled:opacity-45"
-                      >
-                        На биржу
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      </BottomSheet>
-
-      <BottomSheet
-        open={Boolean(sellTarget && priceCheck)}
-        onClose={() => setSellTarget(null)}
-        title="Выставить деталь на биржу"
-      >
-        {sellTarget && priceCheck && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="atlas-h2">{sellTarget.card.name}</h3>
-              <p className="mt-1 text-xs text-mu">
-                Ценовой коридор: от {priceCheck.minPrice} до {priceCheck.maxPrice} {template.currencyName}.
-              </p>
-            </div>
-
-            <div className="flex items-center justify-between rounded-2xl border border-ln bg-sf p-4">
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setSellPrice((p) => Math.max(priceCheck.minPrice, p - 1));
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-sf2 text-xl font-bold text-fg"
-              >
-                −
-              </button>
-              <div className="flex flex-col items-center">
-                <span className="flex items-center gap-2 text-3xl font-extrabold tabular-nums text-fg">
-                  {sellPrice}
-                  <Coin size={20} />
-                </span>
-                <span className="mt-1 text-xs text-mu">
-                  к зачислению {priceCheck.sellerReceives} {template.currencyName}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  hapticTap();
-                  setSellPrice((p) => Math.min(priceCheck.maxPrice, p + 1));
-                }}
-                className="flex h-11 w-11 items-center justify-center rounded-xl bg-sf2 text-xl font-bold text-fg"
-              >
-                +
-              </button>
-            </div>
-
-            <button
-              type="button"
-              disabled={!priceCheck.ok}
-              onClick={() => {
-                const payload = {
-                  cardId: sellTarget.card.id,
-                  price: sellPrice,
-                  fromEquippedSlot: sellTarget.fromEquippedSlot,
-                };
-                setSellTarget(null);
-                void run(() => createP2PListing(payload)).then((ok) => {
-                  if (ok) onToast("Лот опубликован на бирже команд");
-                });
-              }}
-              className="atlas-primary"
-            >
-              Выставить за {sellPrice} {template.currencyName}
             </button>
           </div>
         )}

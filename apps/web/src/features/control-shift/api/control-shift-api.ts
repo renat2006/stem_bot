@@ -134,3 +134,6 @@ export const broadcastToTeams = (input: { target: string; text: string; silent?:
   postJson<{ report: BroadcastReport; targetLabel: string }>("/api/admin/broadcast", input);
 
 export const updateCover = (coverId: string) => postJson<GameSnapshot>("/api/admin/cover", { coverId });
+
+export const selectBoardVariant = (input: { variantId?: string; seed?: number }) =>
+  postJson<GameSnapshot>("/api/admin/board-variant", input);

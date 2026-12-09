@@ -70,16 +70,156 @@ const roverCellTemplates = {
   },
 };
 
-export const ROVER_EVENT_CELLS = (
-  [
-    "start",
+export type RoverCellKind = "start" | "pitstop" | "workshop" | "boost" | "rubble" | "swamp" | "upgrade";
+
+export interface RoverFieldVariant {
+  id: string;
+  title: string;
+  summary: string;
+  seed: number;
+  cells: readonly RoverCellKind[];
+}
+
+export function buildRoverBoardCells(cells: readonly RoverCellKind[]) {
+  return cells.map((kind, idx) => BoardCellSchema.parse({ ...roverCellTemplates[kind], position: idx + 1 }));
+}
+
+export const ROVER_FIELD_VARIANTS: readonly RoverFieldVariant[] = [
+  {
+    id: "more-workshop-early",
+    title: "Мягкий старт (2 Мастерские в 1–6)",
+    summary:
+      "В первых 6 клетках нет Болота с потерей детали: две Мастерские (+5 Деталей), Пит-стоп, Ускорение и Завал дают ресурсный старт.",
+    seed: 2026120901,
+    cells: [
+      "start",
+      "workshop",
+      "pitstop",
+      "boost",
+      "workshop",
+      "rubble",
+      "pitstop",
+      "swamp",
+      "boost",
+      "swamp",
+      "rubble",
+      "workshop",
+      "boost",
+      "swamp",
+      "rubble",
+      "upgrade",
+    ],
+  },
+  {
+    id: "two-early-challenges",
+    title: "Активный старт (Испытания без раннего Болота)",
+    summary:
+      "Болото перенесено во вторую половину поля (клетки 9+), а на старте команды сразу проверяют Мощность и Проходимость.",
+    seed: 2026120902,
+    cells: [
+      "start",
+      "workshop",
+      "pitstop",
+      "boost",
+      "rubble",
+      "boost",
+      "pitstop",
+      "workshop",
+      "swamp",
+      "swamp",
+      "rubble",
+      "workshop",
+      "boost",
+      "swamp",
+      "rubble",
+      "upgrade",
+    ],
+  },
+  {
+    id: "current",
+    title: "Исходное поле первого плейтеста",
+    summary: "Классическая раскладка с Болотом на 6-й клетке (риск потери детали на первом же ходе).",
+    seed: 2026120900,
+    cells: [
+      "start",
+      "pitstop",
+      "workshop",
+      "boost",
+      "rubble",
+      "swamp",
+      "pitstop",
+      "workshop",
+      "boost",
+      "swamp",
+      "rubble",
+      "workshop",
+      "boost",
+      "swamp",
+      "rubble",
+      "upgrade",
+    ],
+  },
+] as const;
+
+export function buildRoverBoardFromSeed(seed: number) {
+  const exact = ROVER_FIELD_VARIANTS.find((v) => v.seed === seed);
+  if (exact) {
+    return {
+      variantId: exact.id,
+      seed: exact.seed,
+      title: exact.title,
+      cells: buildRoverBoardCells(exact.cells),
+    };
+  }
+  let state = Math.abs(Math.trunc(seed)) || 1;
+  const nextRand = () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state;
+  };
+  const shuffle = (arr: RoverCellKind[]) => {
+    const out = [...arr];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = nextRand() % (i + 1);
+      const a = out[i];
+      const b = out[j];
+      if (a !== undefined && b !== undefined) {
+        out[i] = b;
+        out[j] = a;
+      }
+    }
+    return out;
+  };
+  const earlyPool = shuffle(["workshop", "pitstop", "boost", "workshop", "rubble"]);
+  const latePool = shuffle([
     "pitstop",
+    "swamp",
+    "boost",
+    "swamp",
+    "rubble",
     "workshop",
     "boost",
-    "rubble",
     "swamp",
-    "pitstop",
+    "rubble",
+  ]);
+  const full: RoverCellKind[] = ["start", ...earlyPool, ...latePool, "upgrade"];
+  return {
+    variantId: `seed-${seed}`,
+    seed,
+    title: `Сгенерированное поле #${seed}`,
+    cells: buildRoverBoardCells(full),
+  };
+}
+
+export const ROVER_EVENT_CELLS = buildRoverBoardCells(
+  ROVER_FIELD_VARIANTS[0]?.cells ?? [
+    "start",
     "workshop",
+    "pitstop",
+    "boost",
+    "workshop",
+    "rubble",
+    "pitstop",
+    "swamp",
     "boost",
     "swamp",
     "rubble",
@@ -88,8 +228,8 @@ export const ROVER_EVENT_CELLS = (
     "swamp",
     "rubble",
     "upgrade",
-  ] as const
-).map((kind, idx) => BoardCellSchema.parse({ ...roverCellTemplates[kind], position: idx + 1 }));
+  ],
+);
 
 export const ROVER_SPRINT_TEMPLATE: GameTemplate = GameTemplateSchema.parse({
   id: "rover-sprint-cu",
@@ -110,6 +250,8 @@ export const ROVER_SPRINT_TEMPLATE: GameTemplate = GameTemplateSchema.parse({
   trackName: "Спираль заезда",
   trackMax: 30,
   physicalBoard: true,
+  boardVariantId: "more-workshop-early",
+  boardSeed: 2026120901,
   dailyPurchaseLimit: 2,
   gridAreas: '"sensors chassis firmware" "drive core cargo" ". power ."',
   accentColors: ["oklch(0.55 0.16 42)", "oklch(0.76 0.14 48)"],
@@ -398,7 +540,7 @@ export const ROVER_SPRINT_TEMPLATE: GameTemplate = GameTemplateSchema.parse({
       stock: 2,
       flavor: "Дозирует момент на каждом колесе и гусенице без пробуксовки.",
     },
-  ].map((card) => ({ ...card, id: card.id.replace(/\s+/g, "") })),
+  ].map((card) => ({ ...card, id: card.id.replace(/\s+/g, ""), stock: 1 })),
   perks: [
     {
       id: "fast-courier",

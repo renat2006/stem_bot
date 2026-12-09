@@ -1,6 +1,21 @@
-import type { GameState, GameTemplate, StatDefinition } from "@stem/shared";
+import {
+  type GameState,
+  type GameTemplate,
+  resolveDayEngine,
+  type StatDefinition,
+  usesPhysicalBoard,
+} from "@stem/shared";
 
-export type HelpKey = "build" | "step" | "extra" | "market" | "p2p" | "auctions" | "rarity" | "earn";
+export type HelpKey =
+  | "board"
+  | "build"
+  | "step"
+  | "extra"
+  | "market"
+  | "p2p"
+  | "auctions"
+  | "rarity"
+  | "earn";
 
 export interface RulesRow {
   label: string;
@@ -63,6 +78,14 @@ export function buildRulesSections(
             : "Новая деталь заменяет старую в том же слоте",
           value: "",
         },
+        ...(features.slotInventory && features.warehouseDecay
+          ? [
+              {
+                label: `Старение на складе: каждые ${features.warehouseDecayIntervalDays} дн. без установки деталь теряет 1 ед. характеристики`,
+                value: `−1 / ${features.warehouseDecayIntervalDays} дн.`,
+              },
+            ]
+          : []),
         { label: "Мощные модули дают сильный плюс, но требуют компенсировать минус", value: "" },
       ],
     },
@@ -87,13 +110,44 @@ export function buildRulesSections(
       title: "Общий магазин деталей",
       module: "МАГАЗИН",
       rows: [
-        { label: "Покупок за одно окно", value: limit === null ? "без лимита" : String(limit) },
-        { label: "Запас ограничен: последнюю деталь забирает тот, кто успел первым", value: "" },
-        { label: "Покупает капитан, участники отправляют предложения", value: "" },
+        { label: "Лимит покупок в день на команду", value: limit === null ? "без лимита" : String(limit) },
+        { label: "Каждая деталь по умолчанию в 1 экз.: кто купил первым — того и деталь", value: "1 экз." },
+        ...(features.showMarketBuyer
+          ? [{ label: "У проданных деталей видно, какая команда их забрала", value: "открыто" }]
+          : []),
+        { label: "Покупает капитан, участники отправляют предложения или заявку на капитанство", value: "" },
         { label: "Текущий день смены", value: `${gameState.currentDay}/${template.totalDays}` },
       ],
     },
   ];
+
+  const physical = usesPhysicalBoard(
+    template,
+    gameState.roundEngine ?? resolveDayEngine(template, gameState.currentDay),
+  );
+  if (physical && template.boardCells.length > 0) {
+    const grouped = new Map<string, { positions: number[]; description: string }>();
+    for (const cell of template.boardCells) {
+      const existing = grouped.get(cell.label);
+      if (existing) {
+        existing.positions.push(cell.position);
+      } else {
+        grouped.set(cell.label, {
+          positions: [cell.position],
+          description: cell.description ?? "",
+        });
+      }
+    }
+    sections.unshift({
+      key: "board",
+      title: "Клетки Квадрата событий (1–16)",
+      module: "ПОЛЕ",
+      rows: Array.from(grouped.entries()).map(([label, info]) => ({
+        label: `${label}${info.description ? ` — ${info.description}` : ""}`,
+        value: `кл. ${info.positions.join(", ")}`,
+      })),
+    });
+  }
 
   if (features.p2pMarket) {
     sections.push({

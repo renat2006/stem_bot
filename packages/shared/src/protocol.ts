@@ -46,6 +46,17 @@ export interface ProposalInfo {
   createdAt: string;
 }
 
+export interface CaptainRequestInfo {
+  id: string;
+  teamId: string;
+  teamName: string;
+  fromUserId: number;
+  fromName: string;
+  fromUsername: string | null;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+}
+
 export interface FeedEntry {
   id: number;
   version: number;
@@ -78,6 +89,7 @@ export interface LiveState {
   liveBalance: LiveBalanceDashboard;
   viewer: ViewerInfo;
   proposals: ProposalInfo[];
+  captainRequests?: CaptainRequestInfo[];
   feed: FeedEntry[];
   members: Record<string, TeamMemberInfo[]>;
 }

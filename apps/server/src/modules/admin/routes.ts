@@ -3,7 +3,7 @@ import {
   CardRaritySchema,
   DayScheduleItemSchema,
   EffectScopeSchema,
-  FeatureFlagsSchema,
+  FeatureFlagsPatchSchema,
   LoreBriefingSchema,
   MarketGenerationInputSchema,
   ShiftPhaseSchema,
@@ -28,6 +28,7 @@ import {
   closeAuctionNow,
   createShiftFromWizard,
   createTeam,
+  decideCaptainRequest,
   decideMarketDraft,
   deleteCard,
   extendPhaseTimer,
@@ -40,6 +41,7 @@ import {
   revealMissionRound,
   rewardTeams,
   saveDayBriefing,
+  selectBoardVariant,
   setCaptain,
   setPhase,
   startAuction,
@@ -96,7 +98,7 @@ const UpsertCardInput = z.object({
   dayAvailable: z.number().int().min(1).max(14),
   stats: z.record(z.string(), z.number().int().min(-6).max(8)),
   trackBonus: z.number().int().min(-2).max(4).default(0),
-  stock: z.number().int().min(1).max(30).default(3),
+  stock: z.number().int().min(1).max(30).default(1),
   stockLeft: z.number().int().min(0).max(30).optional(),
   effectScope: EffectScopeSchema.optional(),
   imageId: z
@@ -175,6 +177,17 @@ const BroadcastInput = z.object({
   text: z.string().trim().min(1).max(1000),
   silent: z.boolean().default(false),
 });
+const CaptainRequestDecisionInput = z.object({
+  decision: z.enum(["approve", "reject"]),
+});
+const BoardVariantInput = z
+  .object({
+    variantId: z.string().trim().min(1).max(80).optional(),
+    seed: z.number().int().min(1).max(2_147_483_647).optional(),
+  })
+  .refine((v) => Boolean(v.variantId || v.seed !== undefined), {
+    message: "Выберите вариант поля или укажите сид",
+  });
 
 export const adminRouter = new Hono<AppEnv>()
   .use("*", requireAdmin)
@@ -244,7 +257,7 @@ export const adminRouter = new Hono<AppEnv>()
     await applyTurn(options, parsed.data);
     return stateResponse(c, options.eventId);
   })
-  .patch("/features", validateJson(FeatureFlagsSchema.partial()), async (c) => {
+  .patch("/features", validateJson(FeatureFlagsPatchSchema), async (c) => {
     const options = await mutationOptions(c);
     await updateFeatures(options, c.req.valid("json"));
     return snapshotResponse(c);
@@ -322,6 +335,19 @@ export const adminRouter = new Hono<AppEnv>()
     const options = await mutationOptions(c);
     await setCaptain(options, c.req.valid("json"));
     return stateResponse(c, options.eventId);
+  })
+  .post("/captain-requests/:id/decision", validateJson(CaptainRequestDecisionInput), async (c) => {
+    const options = await mutationOptions(c);
+    await decideCaptainRequest(options, {
+      requestId: c.req.param("id"),
+      decision: c.req.valid("json").decision,
+    });
+    return stateResponse(c, options.eventId);
+  })
+  .post("/board-variant", validateJson(BoardVariantInput), async (c) => {
+    const options = await mutationOptions(c);
+    await selectBoardVariant(options, c.req.valid("json"));
+    return snapshotResponse(c);
   })
   .post("/remove-member", validateJson(MemberInput), async (c) => {
     const options = await mutationOptions(c);

@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { type GameTemplate, ROVER_SPRINT_TEMPLATE } from "@stem/shared";
 import { eq } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
-import { auctions, cardStock, events, marketListings, teams } from "../../db/schema.js";
+import { auctions, captainRequests, cardStock, events, marketListings, teams } from "../../db/schema.js";
 import { activeEventId } from "./repository.js";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -44,6 +44,7 @@ export async function resetEventContent(
 ) {
   await tx.delete(auctions).where(eq(auctions.eventId, eventId));
   await tx.delete(marketListings).where(eq(marketListings.eventId, eventId));
+  await tx.delete(captainRequests).where(eq(captainRequests.eventId, eventId));
   await tx.delete(teams).where(eq(teams.eventId, eventId));
   await tx.delete(cardStock).where(eq(cardStock.eventId, eventId));
   if (template.cards.length > 0) {

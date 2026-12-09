@@ -1,5 +1,6 @@
 export type {
   AuctionLot,
+  CaptainRequestInfo,
   ConnectionStatus,
   FeedEntry,
   GameSnapshot,

@@ -16,6 +16,7 @@ export {
   resetEvent,
   revealMissionRound,
   saveDayBriefing,
+  selectBoardVariant,
   setPhase,
   startAuction,
   startRoundEngine,

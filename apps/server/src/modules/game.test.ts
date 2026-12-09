@@ -16,11 +16,14 @@ import {
   closeAuctionNow,
   createShiftFromWizard,
   createTeam,
+  decideCaptainRequest,
   decideMarketDraft,
   generateMarketDraft,
   nextDay,
   revealMissionRound,
   rewardTeams,
+  selectBoardVariant,
+  setCaptain,
   setPhase,
   startAuction,
   startRoundEngine,
@@ -42,6 +45,7 @@ import {
   pingTeamSlot,
   placeAuctionBid,
   proposeCard,
+  requestCaptaincy,
   resolveProposal,
   runDiagnosisProbe,
   saveTransferNote,
@@ -93,6 +97,15 @@ const secondSlotCard = must(
 const thirdSlotCard = must(
   dayOneCards.find((c) => c.slotId !== cheapCard.slotId && c.slotId !== secondSlotCard.slotId),
   "thirdSlotCard",
+);
+const fourthSlotCard = must(
+  dayOneCards.find(
+    (c) =>
+      c.slotId !== cheapCard.slotId &&
+      c.slotId !== secondSlotCard.slotId &&
+      c.slotId !== thirdSlotCard.slotId,
+  ),
+  "fourthSlotCard",
 );
 
 beforeAll(async () => {
@@ -181,7 +194,11 @@ describe("shop, inventory & undo", () => {
   });
 
   it("sells the last copy to exactly one team under contention", async () => {
-    await handle.db.update(cardStock).set({ left: 1 }).where(eq(cardStock.cardId, thirdSlotCard.id));
+    const [initialStock] = await handle.db
+      .select()
+      .from(cardStock)
+      .where(eq(cardStock.cardId, thirdSlotCard.id));
+    expect(initialStock?.left).toBe(1);
     const results = await Promise.allSettled([
       buyCard(opts(alice), thirdSlotCard.id),
       buyCard(opts(carol), thirdSlotCard.id),
@@ -191,13 +208,29 @@ describe("shop, inventory & undo", () => {
     expect(stock?.left).toBe(0);
   });
 
-  it("undoes the last purchase and restores currency and stock", async () => {
-    await buyCard(opts(dave), secondSlotCard.id);
+  it("undoes the last purchase, hides buyer by default, and restores currency and stock", async () => {
+    await buyCard(opts(dave), fourthSlotCard.id);
+
+    const playerViewHidden = await buildLiveState(handle.db, eventId, alice);
+    expect(playerViewHidden.gameState.cardSoldTo).toEqual({});
+
+    await updateFeatures(opts(admin), { showMarketBuyer: true });
+    const playerViewShown = await buildLiveState(handle.db, eventId, alice);
+    expect(playerViewShown.gameState.cardSoldTo[fourthSlotCard.id]).toBe("Титан-07");
+    await updateFeatures(opts(admin), { showMarketBuyer: false });
+
     const before = must((await handle.db.select().from(teams).where(eq(teams.id, teamC)))[0]);
     await undoLastPurchase(opts(dave));
     const after = must((await handle.db.select().from(teams).where(eq(teams.id, teamC)))[0]);
-    expect(after.currency).toBe(before.currency + secondSlotCard.price);
+    expect(after.currency).toBe(before.currency + fourthSlotCard.price);
     expect(after.purchasesToday).toBe(before.purchasesToday - 1);
+
+    const [restoredStock] = await handle.db
+      .select()
+      .from(cardStock)
+      .where(eq(cardStock.cardId, fourthSlotCard.id));
+    expect(restoredStock?.left).toBe(1);
+    expect(restoredStock?.soldToTeamId).toBeNull();
   });
 
   it("unequips to team inventory and re-equips cleanly", async () => {
@@ -560,5 +593,122 @@ describe("Engine 3.0 five-phone program, diagnosis, reward undo & constructor AP
     const updatedRules = buildRules(updatedRow, false);
     expect(updatedRules.lexicon?.objectName).toBe("Автономный катер");
     expect(updatedRules.template.totalDays).toBe(4);
+  });
+});
+
+describe("CU playtest v2: captaincy transfer, warehouse decay, restock & board seeds", () => {
+  let v2TeamA = "";
+  const capA = player(701, "Ольга");
+  const memA = player(702, "Павел");
+  const capB = player(703, "Рита");
+
+  it("handles captaincy requests, approval/rejection, and direct assignment by Telegram ID", async () => {
+    await updateDaySchedule(opts(admin), {
+      totalDays: 6,
+      daySchedule: [
+        { day: 1, engine: "legacy_track" },
+        { day: 2, engine: "legacy_track" },
+        { day: 3, engine: "legacy_track" },
+        { day: 4, engine: "legacy_track" },
+        { day: 5, engine: "legacy_track" },
+        { day: 6, engine: "legacy_track" },
+      ],
+    });
+    const createdA = await createTeam(opts(admin), { name: "Орбита-01" });
+    const createdB = await createTeam(opts(admin), { name: "Зенит-02" });
+    v2TeamA = createdA.teamId;
+
+    await joinTeam(opts(capA), { code: createdA.joinCode, displayName: capA.displayName });
+    await joinTeam(opts(memA), { code: createdA.joinCode, displayName: memA.displayName });
+    await joinTeam(opts(capB), { code: createdB.joinCode, displayName: capB.displayName });
+    await rewardTeams(opts(admin), {
+      teamIds: [createdA.teamId, createdB.teamId],
+      amount: 20,
+      reason: "Тест плейтеста",
+    });
+
+    const firstReq = await requestCaptaincy(opts(memA));
+    expect(firstReq.alreadyPending).toBe(false);
+
+    const duplicateReq = await requestCaptaincy(opts(memA));
+    expect(duplicateReq).toEqual({ requestId: firstReq.requestId, alreadyPending: true });
+
+    const otherTeamView = await buildLiveState(handle.db, eventId, capB);
+    expect(otherTeamView.captainRequests).toEqual([]);
+
+    const adminView = await buildLiveState(handle.db, eventId, admin);
+    expect(adminView.captainRequests?.some((r) => r.id === firstReq.requestId)).toBe(true);
+
+    await decideCaptainRequest(opts(admin), {
+      requestId: firstReq.requestId,
+      decision: "approve",
+    });
+
+    await setPhase(opts(admin), { phase: "market", minutes: 15 });
+    await upsertCard(opts(admin), { ...fourthSlotCard, stock: 1, stockLeft: 1 });
+
+    await expect(buyCard(opts(capA), fourthSlotCard.id)).rejects.toThrow("капитан");
+
+    await buyCard(opts(memA), fourthSlotCard.id);
+
+    await expect(setCaptain(opts(admin), { teamId: v2TeamA, userId: 999999 })).rejects.toThrow("Telegram ID");
+    await expect(setCaptain(opts(admin), { teamId: v2TeamA, userId: capB.userId })).rejects.toThrow(
+      "другой команде",
+    );
+
+    await setCaptain(opts(admin), { teamId: v2TeamA, userId: capA.userId });
+    const afterDirect = await buildLiveState(handle.db, eventId, capA);
+    expect(afterDirect.viewer.role).toBe("captain");
+  });
+
+  it("clears soldToTeamId on card restock, decays idle warehouse items on nextDay, and switches board seeds", async () => {
+    await upsertCard(opts(admin), {
+      ...fourthSlotCard,
+      stock: 1,
+      stockLeft: 1,
+    });
+    const [restocked] = await handle.db
+      .select()
+      .from(cardStock)
+      .where(eq(cardStock.cardId, fourthSlotCard.id));
+    expect(restocked?.left).toBe(1);
+    expect(restocked?.soldToTeamId).toBeNull();
+
+    await updateFeatures(opts(admin), {
+      slotInventory: true,
+      warehouseDecay: true,
+      warehouseDecayIntervalDays: 1,
+      dynamicCellThresholds: true,
+    });
+    await setPhase(opts(admin), { phase: "market", minutes: 15 });
+    await equipFromInventory(opts(capA), { slotId: fourthSlotCard.slotId, cardId: null });
+
+    const beforeDecay = await buildLiveState(handle.db, eventId, capA);
+    const invBefore = beforeDecay.teams.find((t) => t.id === v2TeamA)?.inventory ?? [];
+    expect(invBefore).toContain(fourthSlotCard.id);
+
+    await nextDay(opts(admin));
+
+    const afterDecay = await buildLiveState(handle.db, eventId, capA);
+    const teamAfter = afterDecay.teams.find((t) => t.id === v2TeamA);
+    const meta = teamAfter?.roundState?.warehouseItems?.find((w) => w.cardId === fourthSlotCard.id);
+    const totalPenalty = Object.values(meta?.statPenalties ?? {}).reduce((a, b) => a + b, 0);
+    expect(totalPenalty).toBe(1);
+
+    await equipFromInventory(opts(capA), {
+      slotId: fourthSlotCard.slotId,
+      cardId: fourthSlotCard.id,
+    });
+    const afterReequip = await buildLiveState(handle.db, eventId, capA);
+    const eqPenalties =
+      afterReequip.teams.find((t) => t.id === v2TeamA)?.roundState?.equippedCardPenalties ?? {};
+    expect(Object.values(eqPenalties[fourthSlotCard.slotId] ?? {}).reduce((a, b) => a + b, 0)).toBe(1);
+
+    const boardRes = await selectBoardVariant(opts(admin), { seed: 20261299 });
+    expect(boardRes.boardSeed).toBe(20261299);
+    const evtRow = await loadEvent(handle.db, eventId);
+    const rules = buildRules(evtRow, false);
+    expect(rules.template.boardCells).toHaveLength(16);
+    expect(rules.template.boardCells.slice(0, 6).some((c) => c.label === "Болото")).toBe(false);
   });
 });

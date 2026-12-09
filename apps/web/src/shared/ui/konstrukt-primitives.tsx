@@ -162,13 +162,13 @@ export function BottomSheet({
         >
           <Drawer.Title className="sr-only">{title}</Drawer.Title>
           <Drawer.Description className="sr-only">{title}</Drawer.Description>
-          <div className="flex shrink-0 items-center justify-between px-4 pt-2.5 pb-2">
-            <div className="w-8" />
+          <div className="flex shrink-0 items-center justify-between px-4 pt-2.5 pb-1.5">
+            <div className="w-11" />
             <div className="h-1.5 w-10 rounded-full bg-ln" />
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-sf2 text-mu transition hover:text-fg"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-sf2 text-mu transition hover:text-fg"
               aria-label="Закрыть"
             >
               <X className="h-4 w-4" />

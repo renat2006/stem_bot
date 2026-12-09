@@ -20,6 +20,7 @@ import { type RunAction, useTelegram } from "../../../shared/lib/index.js";
 import { BottomSheet, ResourceMeter, StatImpactPills, sectorName } from "../../../shared/ui/index.js";
 import { ProposalsInbox } from "../../../widgets/proposals-inbox/index.js";
 import type { HelpKey } from "../lib/rules-sections.js";
+import { DigitalTurnPanel } from "./digital-turn-panel.js";
 import { RoundScreen } from "./round-screen.js";
 
 interface HomeScreenProps {
@@ -135,6 +136,11 @@ export function HomeScreen({
 
   const dayEngine = gameState.roundEngine ?? resolveDayEngine(template, gameState.currentDay);
   const physical = usesPhysicalBoard(template, dayEngine);
+  const digitalBoard = physical && Boolean(template.features.digitalBoardMode);
+  const activeDigitalTurn =
+    roundState.digitalTurn && roundState.digitalTurn.day === gameState.currentDay
+      ? roundState.digitalTurn
+      : null;
   const phase = gameState.currentPhase;
   const final =
     physical &&
@@ -148,9 +154,17 @@ export function HomeScreen({
       : phase === "market"
         ? "Магазин закрылся"
         : phase === "turn"
-          ? physical
-            ? "Подойдите к полю"
-            : "Выполните задание раунда"
+          ? digitalBoard
+            ? !activeDigitalTurn
+              ? isCaptain
+                ? "Бросьте цифровой кубик"
+                : "Ждём бросок капитана"
+              : activeDigitalTurn.status !== "resolved"
+                ? "Выберите действие клетки"
+                : "Ход выполнен"
+            : physical
+              ? "Подойдите к полю"
+              : "Выполните задание раунда"
           : phase === "summary"
             ? "Посмотрите результаты дня"
             : "Выполните задание занятия";
@@ -161,13 +175,17 @@ export function HomeScreen({
     : phase === "market"
       ? "Ведущий объявит начало хода."
       : phase === "turn"
-        ? physical
-          ? "Бросьте кубик за столом. Передвиньте фишку по Квадрату событий и назовите номер клетки ведущему."
-          : "Выберите действие своей роли в задании ниже. Ведущий покажет общий результат."
+        ? digitalBoard
+          ? "Бросок кубика, перемещение фишки и бонусы клеток выполняются прямо в боте и на экране 16:9."
+          : physical
+            ? "Бросьте кубик за столом. Передвиньте фишку по Квадрату событий и назовите номер клетки ведущему."
+            : "Выберите действие своей роли в задании ниже. Ведущий покажет общий результат."
         : phase === "summary"
-          ? physical
-            ? `Сверьте фишки на двух полях. Позиция вашей команды на Спирали — ${team.trackPosition}.`
-            : "Посмотрите, как сработало решение команды."
+          ? digitalBoard
+            ? `Позиция вашей команды на Спирали — ${team.trackPosition} из ${template.trackMax}.`
+            : physical
+              ? `Сверьте фишки на двух полях. Позиция вашей команды на Спирали — ${team.trackPosition}.`
+              : "Посмотрите, как сработало решение команды."
           : `Покажите результат наставнику. Он начислит ${template.currencyName} и откроет магазин.`;
   const f0 = dualForecast[0];
   const trackPct = Math.min(100, Math.round((team.trackPosition / template.trackMax) * 100));
@@ -189,6 +207,16 @@ export function HomeScreen({
           </button>
         )}
       </section>
+      {digitalBoard && (
+        <DigitalTurnPanel
+          snapshot={snapshot}
+          team={team}
+          isCaptain={isCaptain}
+          run={run}
+          onToast={onToast}
+          onOpenTrack={onOpenTrack}
+        />
+      )}
       <RoundScreen snapshot={snapshot} team={team} secondsLeft={secondsLeft} run={run} onToast={onToast} />
 
       <ProposalsInbox

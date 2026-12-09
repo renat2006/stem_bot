@@ -65,6 +65,7 @@ export const FeatureFlagsSchema = z.object({
   warehouseDecay: z.boolean().default(false),
   warehouseDecayIntervalDays: z.number().int().min(1).max(6).default(2),
   dynamicCellThresholds: z.boolean().default(false),
+  digitalBoardMode: z.boolean().default(false),
   auctions: z.boolean().default(true),
   perks: z.boolean().default(true),
   dayEvents: z.boolean().default(true),
@@ -90,6 +91,7 @@ export const FeatureFlagsPatchSchema = z.object({
   warehouseDecay: z.boolean().optional(),
   warehouseDecayIntervalDays: z.number().int().min(1).max(6).optional(),
   dynamicCellThresholds: z.boolean().optional(),
+  digitalBoardMode: z.boolean().optional(),
   auctions: z.boolean().optional(),
   perks: z.boolean().optional(),
   dayEvents: z.boolean().optional(),
@@ -197,6 +199,55 @@ export const WarehouseItemMetaSchema = z.object({
   lastDecayedDay: z.number().int().nonnegative().default(0),
 });
 
+export const DigitalBoardTurnStatusSchema = z.enum([
+  "awaiting_buyoff",
+  "awaiting_pitstop",
+  "awaiting_upgrade",
+  "resolved",
+]);
+
+export const DigitalBoardTurnSchema = z.object({
+  rollId: z.string().min(1),
+  day: z.number().int().min(1),
+  dice: z.number().int().min(1).max(6),
+  fromBoardPos: z.number().int().min(1),
+  toBoardPos: z.number().int().min(1),
+  fromTrackPos: z.number().int().min(1),
+  toTrackPos: z.number().int().min(1),
+  cellLabel: z.string().min(1),
+  cellType: z.string().min(1),
+  currencyDelta: z.number().int().default(0),
+  passed: z.boolean().default(true),
+  losePartRequired: z.boolean().default(false),
+  lostCardName: z.string().nullable().optional(),
+  buyoffCost: z.number().int().nonnegative().default(5),
+  offeredCardIds: z.array(z.string()).default([]),
+  chosenCardIds: z.array(z.string()).default([]),
+  status: DigitalBoardTurnStatusSchema,
+  summary: z.string().default(""),
+  rolledAt: z.string(),
+});
+
+export const LastDiceRollEventSchema = z.object({
+  rollId: z.string().min(1),
+  day: z.number().int().min(1),
+  teamId: z.string().min(1),
+  teamName: z.string().min(1),
+  monogram: z.string().default("К1"),
+  dice: z.number().int().min(1).max(6),
+  fromBoardPos: z.number().int().min(1),
+  toBoardPos: z.number().int().min(1),
+  fromTrackPos: z.number().int().min(1),
+  toTrackPos: z.number().int().min(1),
+  cellLabel: z.string().min(1),
+  cellType: z.string().min(1),
+  currencyDelta: z.number().int().default(0),
+  passed: z.boolean().default(true),
+  status: DigitalBoardTurnStatusSchema,
+  summary: z.string().default(""),
+  rolledAt: z.string(),
+});
+
 export const TeamRoundStateSchema = z.object({
   orders: MissionTeamOrdersSchema.default({
     routeId: "short",
@@ -219,6 +270,7 @@ export const TeamRoundStateSchema = z.object({
   equippedCardPenalties: z
     .record(z.string(), z.record(z.string(), z.number().int().nonnegative()))
     .default({}),
+  digitalTurn: DigitalBoardTurnSchema.nullable().default(null),
 });
 
 export const RoundLiveModeSchema = z.enum(["idle", "blind_draft", "negotiation", "diagnosis", "revealed"]);
@@ -379,6 +431,7 @@ export const GameStateSchema = z.object({
   cardStockLeft: z.record(z.string(), z.number().int().nonnegative()).default({}),
   cardSoldTo: z.record(z.string(), z.string()).default({}),
   dynamicThresholdNote: z.string().nullable().optional(),
+  lastDiceRoll: LastDiceRollEventSchema.nullable().optional(),
   roundMode: RoundLiveModeSchema.optional(),
   roundEngine: RoundEngineTypeSchema.optional(),
   revealedConditionId: z.string().nullable().optional(),
@@ -415,6 +468,9 @@ export type DiagnosisHypothesis = z.infer<typeof DiagnosisHypothesisSchema>;
 export type DiagnosisProbe = z.infer<typeof DiagnosisProbeSchema>;
 export type DiagnosisDayConfig = z.infer<typeof DiagnosisDayConfigSchema>;
 export type MissionTeamOrders = z.infer<typeof MissionTeamOrdersSchema>;
+export type DigitalBoardTurnStatus = z.infer<typeof DigitalBoardTurnStatusSchema>;
+export type DigitalBoardTurn = z.infer<typeof DigitalBoardTurnSchema>;
+export type LastDiceRollEvent = z.infer<typeof LastDiceRollEventSchema>;
 export type WarehouseItemMeta = z.infer<typeof WarehouseItemMetaSchema>;
 export type TeamRoundState = z.infer<typeof TeamRoundStateSchema>;
 export type RoundLiveMode = z.infer<typeof RoundLiveModeSchema>;

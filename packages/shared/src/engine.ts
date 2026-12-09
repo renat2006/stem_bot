@@ -1124,3 +1124,52 @@ export function simulateRoverDayOneVariants(
     };
   });
 }
+
+export function computeBoardRingPath(fromPos: number, dice: number, totalCells = 16): number[] {
+  const ring = Math.max(1, totalCells);
+  const start = (((fromPos - 1) % ring) + ring) % ring;
+  const steps = Math.max(0, Math.trunc(dice));
+  const path = [start + 1];
+  for (let i = 1; i <= steps; i++) {
+    path.push(((start + i) % ring) + 1);
+  }
+  return path;
+}
+
+export function selectSwampLostSlot(
+  equipped: Record<string, string | null>,
+  template: GameTemplate,
+  preferredSlotId?: string,
+): { slotId: string; cardId: string; cardName: string } | null {
+  const cardById = new Map(template.cards.map((c) => [c.id, c]));
+  if (preferredSlotId && equipped[preferredSlotId]) {
+    const cid = equipped[preferredSlotId];
+    if (cid) {
+      const card = cardById.get(cid);
+      return { slotId: preferredSlotId, cardId: cid, cardName: card?.name ?? cid };
+    }
+  }
+  const candidates: Array<{
+    slotId: string;
+    cardId: string;
+    cardName: string;
+    tier: number;
+    price: number;
+  }> = [];
+  for (const slot of template.slots) {
+    const cid = equipped[slot.id];
+    if (!cid) continue;
+    const card = cardById.get(cid);
+    candidates.push({
+      slotId: slot.id,
+      cardId: cid,
+      cardName: card?.name ?? cid,
+      tier: card?.tier ?? 1,
+      price: card?.price ?? 0,
+    });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.tier - b.tier || a.price - b.price);
+  const picked = candidates[0];
+  return picked ? { slotId: picked.slotId, cardId: picked.cardId, cardName: picked.cardName } : null;
+}

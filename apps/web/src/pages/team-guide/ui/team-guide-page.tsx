@@ -42,15 +42,17 @@ const SCREENSHOTS: GuideScreenShot[] = [
   {
     id: "hangar",
     group: "player",
-    title: "2. Ангар ровера",
-    subtitle: "Бюджет Деталей, шаг хода, Спираль заезда, модель ровера и 6 слотов запчастей.",
+    title: "2. Команда, статы и ангар ровера",
+    subtitle:
+      "Постоянная плашка команды и характеристик, быстрые кнопки «Склад» и «Правила», модель ровера и 6 слотов запчастей.",
     src: "/guide/guide_02_player_hangar.webp",
   },
   {
     id: "market",
     group: "player",
-    title: "3. Магазин и биржа",
-    subtitle: "Покупка запчастей (лимит — 2 карты в день), обмен между командами и аукцион.",
+    title: "3. Рынок (1 экз.), биржа и аукцион",
+    subtitle:
+      "Каждая деталь по умолчанию в 1 экземпляре, лимит покупок (2 в день), биржа между командами и живой аукцион.",
     src: "/guide/guide_03_player_market.webp",
   },
   {
@@ -98,8 +100,8 @@ const DAY_FLOW = [
   },
   {
     step: "Этап 2",
-    title: "Магазин запчастей",
-    body: "Ведущий открывает витрину. Капитан покупает до 2 запчастей за день, усиливая характеристики ровера.",
+    title: "Рынок запчастей (по 1 экз.)",
+    body: "Ведущий открывает рынок. Каждая запчасть в единственном экземпляре, лимит по умолчанию — 2 покупки в день на команду.",
   },
   {
     step: "Этап 3",
@@ -113,45 +115,51 @@ const DAY_FLOW = [
   },
 ] as const;
 
+function cellsFor(label: string): string {
+  return ROVER_EVENT_CELLS.filter((c) => c.label === label)
+    .map((c) => c.position)
+    .join(", ");
+}
+
 const CELL_RULES = [
   {
-    cells: "1",
+    cells: cellsFor("Старт"),
     name: "Старт",
     stat: "—",
     rule: "Начало внешнего круга. Без штрафов и бонусов.",
   },
   {
-    cells: "2, 7",
-    name: "Пит-стоп",
-    stat: "Бонус",
-    rule: "Команда открывает 2 карты из колоды рынка: одну забирает бесплатно, вторую сбрасывает.",
-  },
-  {
-    cells: "3, 8, 12",
+    cells: cellsFor("Мастерская"),
     name: "Мастерская",
     stat: "Ресурс",
     rule: "Команда получает +5 Деталей на баланс.",
   },
   {
-    cells: "4, 9, 13",
+    cells: cellsFor("Пит-стоп"),
+    name: "Пит-стоп",
+    stat: "Бонус",
+    rule: "Команда открывает 2 карты из колоды рынка: одну забирает бесплатно, вторую сбрасывает.",
+  },
+  {
+    cells: cellsFor("Ускорение"),
     name: "Ускорение",
     stat: "Мощность",
     rule: "1–2: −1 по Спирали (откуп 5 Дет.) · 3–4: +3 Дет. · 5–7: +2 Спираль, +3 Дет. · 8+: +3 Спираль, +5 Дет.",
   },
   {
-    cells: "5, 11, 15",
+    cells: cellsFor("Завал"),
     name: "Завал",
     stat: "Проходимость",
     rule: "1–2: −1 по Спирали (откуп 5 Дет.) · 3–5: +1 Спираль · 6–7: +2 Спираль, +3 Дет. · 8+: +3 Спираль, +5 Дет.",
   },
   {
-    cells: "6, 10, 14",
+    cells: cellsFor("Болото"),
     name: "Болото",
     stat: "Скорость",
     rule: "1–2: потеря 1 Запчасти и −1 по Спирали (сохранить: 5 Дет.) · 3–4: −1 по Спирали (откуп 5 Дет.) · 5–7: +1 Спираль, +3 Дет. · 8+: +2 Спираль, +5 Дет.",
   },
   {
-    cells: "16",
+    cells: cellsFor("Апгрейд"),
     name: "Апгрейд",
     stat: "Бонус",
     rule: "Бесплатная замена любых 2 запчастей на две открытые карты с рынка (по желанию команды).",
@@ -180,7 +188,7 @@ export function TeamGuidePage() {
   const [traction, setTraction] = useState(3);
   const [payload, setPayload] = useState(4);
   const [hasElite, setHasElite] = useState(false);
-  const [selectedCellPos, setSelectedCellPos] = useState(6);
+  const [selectedCellPos, setSelectedCellPos] = useState(8);
   const [shotGroup, setShotGroup] = useState<"player" | "host">("player");
   const [shotId, setShotId] = useState("hangar");
   const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
@@ -658,8 +666,10 @@ export function TeamGuidePage() {
                     отправить обычным сообщением в чат бота.
                   </li>
                   <li>
-                    <strong className="text-fg">Капитан и участники</strong> — первый вошедший подтверждает
-                    покупки в магазине; остальные предлагают детали, а вся сборка обновляется синхронно.
+                    <strong className="text-fg">Капитан, участники и смена лидера</strong> — капитан
+                    подтверждает покупки на рынке и управляет складом. Если ответственный не пришёл, любой
+                    участник может нажать «Стать капитаном» в боте или в плашке команды, а ведущий одобрит
+                    заявку или назначит капитана по Telegram ID.
                   </li>
                   <li>
                     <strong className="text-fg">Уведомления на уроке</strong> — старт магазина, аукцион и

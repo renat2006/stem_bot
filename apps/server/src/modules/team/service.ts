@@ -7,11 +7,22 @@ import {
   evaluateProbeObservation,
   resolveDiagnosisDay,
   resolveMissionDay,
+  syncWarehouseItems,
   TeamRoundStateSchema,
   validateP2PPrice,
+  type WarehouseItemMeta,
 } from "@stem/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { auctions, cardStock, ledger, marketListings, members, proposals, teams } from "../../db/schema.js";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import {
+  auctions,
+  captainRequests,
+  cardStock,
+  ledger,
+  marketListings,
+  members,
+  proposals,
+  teams,
+} from "../../db/schema.js";
 import { config } from "../../shared/config.js";
 import { DomainError } from "../../shared/errors.js";
 import { requireCaptain, requireMember } from "../event/access.js";
@@ -32,6 +43,33 @@ function removeOnce(list: string[], item: string): { next: string[]; removed: bo
 
 function withBadge(badges: string[], badge: string): string[] {
   return badges.includes(badge) ? badges : [...badges, badge];
+}
+
+function makeWarehouseMeta(
+  cardId: string,
+  day: number,
+  statPenalties: Record<string, number> = {},
+): WarehouseItemMeta {
+  return {
+    id: `wh-${randomUUID()}`,
+    cardId,
+    storedDay: day,
+    idleDays: 0,
+    statPenalties,
+    lastDecayedDay: 0,
+  };
+}
+
+function popWarehouseItem(
+  items: WarehouseItemMeta[],
+  cardId: string,
+): { nextItems: WarehouseItemMeta[]; popped: WarehouseItemMeta | null } {
+  const idx = items.findIndex((item) => item.cardId === cardId);
+  if (idx === -1) return { nextItems: items, popped: null };
+  return {
+    nextItems: [...items.slice(0, idx), ...items.slice(idx + 1)],
+    popped: items[idx] ?? null,
+  };
 }
 
 export function joinTeam(
@@ -88,7 +126,7 @@ export function joinTeam(
 async function purchase(ctx: MutationContext, teamId: string, cardId: string) {
   requireOpenMarket(ctx);
   const template = parseTemplate(ctx.event.template);
-  const [team] = await ctx.tx.select().from(teams).where(eq(teams.id, teamId));
+  const [team] = await ctx.tx.select().from(teams).where(eq(teams.id, teamId)).for("update");
   if (!team) throw new DomainError("Команда не найдена", 404);
   const card = template.cards.find((c) => c.id === cardId);
   if (!card) throw new DomainError("Деталь не найдена", 404);
@@ -103,9 +141,19 @@ async function purchase(ctx: MutationContext, teamId: string, cardId: string) {
     .select()
     .from(cardStock)
     .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id)));
-  if (!stock || stock.left <= 0) throw new DomainError("Эту деталь уже разобрали", 409);
+  if (!stock || stock.left <= 0) throw new DomainError("Деталь уже купили. Выберите другую", 409);
   if (team.currency < card.price)
     throw new DomainError(`Не хватает ${card.price - team.currency} ${template.currencyName}`);
+
+  const [updatedStock] = await ctx.tx
+    .update(cardStock)
+    .set({
+      left: sql`${cardStock.left} - 1`,
+      soldToTeamId: stock.left - 1 === 0 ? team.id : stock.soldToTeamId,
+    })
+    .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id), gt(cardStock.left, 0)))
+    .returning({ left: cardStock.left });
+  if (!updatedStock) throw new DomainError("Деталь уже купили. Выберите другую", 409);
 
   const prevCardId = team.equipped[card.slotId] ?? null;
   const keepInInventory = template.features.slotInventory && prevCardId !== null;
@@ -113,6 +161,16 @@ async function purchase(ctx: MutationContext, teamId: string, cardId: string) {
   const nextInventory = keepInInventory ? [...team.inventory, prevCardId] : team.inventory;
   const allSlotsFilled = template.slots.every((s) => Boolean(nextEquipped[s.id]));
   const nextBadges = allSlotsFilled ? withBadge(team.badges, "Полная сборка") : team.badges;
+
+  const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+  const syncedWarehouse = syncWarehouseItems(team.inventory, prevRound.warehouseItems, ctx.event.currentDay);
+  const prevSlotPenalties = prevRound.equippedCardPenalties[card.slotId] ?? {};
+  const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+  delete nextEquippedPenalties[card.slotId];
+  const nextWarehouseItems =
+    keepInInventory && prevCardId
+      ? [...syncedWarehouse, makeWarehouseMeta(prevCardId, ctx.event.currentDay, prevSlotPenalties)]
+      : syncedWarehouse;
 
   await ctx.tx
     .update(teams)
@@ -122,12 +180,13 @@ async function purchase(ctx: MutationContext, teamId: string, cardId: string) {
       equipped: nextEquipped,
       inventory: nextInventory,
       badges: nextBadges,
+      roundState: {
+        ...prevRound,
+        warehouseItems: nextWarehouseItems,
+        equippedCardPenalties: nextEquippedPenalties,
+      },
     })
     .where(eq(teams.id, team.id));
-  await ctx.tx
-    .update(cardStock)
-    .set({ left: stock.left - 1, soldToTeamId: stock.left - 1 === 0 ? team.id : stock.soldToTeamId })
-    .where(and(eq(cardStock.eventId, ctx.event.id), eq(cardStock.cardId, card.id)));
   await ctx.tx
     .update(proposals)
     .set({ status: "accepted" })
@@ -136,7 +195,13 @@ async function purchase(ctx: MutationContext, teamId: string, cardId: string) {
     teamId: team.id,
     kind: "purchase",
     amount: -card.price,
-    data: { cardId: card.id, prevCardId, storedPrev: keepInInventory, prevSoldTo: stock.soldToTeamId },
+    data: {
+      cardId: card.id,
+      prevCardId,
+      storedPrev: keepInInventory,
+      prevSoldTo: stock.soldToTeamId,
+      prevSlotPenalties,
+    },
   });
   return { cardId: card.id };
 }
@@ -176,6 +241,13 @@ export function undoLastPurchase(options: MutationOptions) {
     const price = -(last.amount ?? 0);
     const prevCardId = (last.data.prevCardId as string | null) ?? null;
     const storedPrev = Boolean(last.data.storedPrev);
+    const prevSlotPenalties = (last.data.prevSlotPenalties as Record<string, number> | undefined) ?? {};
+    const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+    let nextWarehouseItems = syncWarehouseItems(
+      team.inventory,
+      prevRound.warehouseItems,
+      ctx.event.currentDay,
+    );
     let nextInventory = team.inventory;
     if (storedPrev && prevCardId) {
       const removed = removeOnce(team.inventory, prevCardId);
@@ -183,6 +255,13 @@ export function undoLastPurchase(options: MutationOptions) {
         throw new DomainError("Снятая деталь уже выставлена на биржу — отмена недоступна", 409);
       }
       nextInventory = removed.next;
+      nextWarehouseItems = popWarehouseItem(nextWarehouseItems, prevCardId).nextItems;
+    }
+    const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+    if (prevCardId && Object.keys(prevSlotPenalties).length > 0) {
+      nextEquippedPenalties[card.slotId] = prevSlotPenalties;
+    } else {
+      delete nextEquippedPenalties[card.slotId];
     }
 
     await ctx.tx
@@ -192,6 +271,11 @@ export function undoLastPurchase(options: MutationOptions) {
         purchasesToday: Math.max(0, team.purchasesToday - 1),
         equipped: { ...team.equipped, [card.slotId]: prevCardId },
         inventory: nextInventory,
+        roundState: {
+          ...prevRound,
+          warehouseItems: nextWarehouseItems,
+          equippedCardPenalties: nextEquippedPenalties,
+        },
       })
       .where(eq(teams.id, team.id));
 
@@ -227,13 +311,31 @@ export function equipFromInventory(
     if (!slotExists) throw new DomainError("Категория узла не найдена", 404);
 
     const currentInSlot = team.equipped[input.slotId] ?? null;
+    const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+    const syncedWarehouse = syncWarehouseItems(
+      team.inventory,
+      prevRound.warehouseItems,
+      ctx.event.currentDay,
+    );
+    const currentSlotPenalties = prevRound.equippedCardPenalties[input.slotId] ?? {};
+
     if (input.cardId === null) {
       if (!currentInSlot) return { slotId: input.slotId, cardId: null };
+      const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+      delete nextEquippedPenalties[input.slotId];
       await ctx.tx
         .update(teams)
         .set({
           equipped: { ...team.equipped, [input.slotId]: null },
           inventory: [...team.inventory, currentInSlot],
+          roundState: {
+            ...prevRound,
+            warehouseItems: [
+              ...syncedWarehouse,
+              makeWarehouseMeta(currentInSlot, ctx.event.currentDay, currentSlotPenalties),
+            ],
+            equippedCardPenalties: nextEquippedPenalties,
+          },
         })
         .where(eq(teams.id, team.id));
       ctx.log({ teamId: team.id, kind: "equip-swap", data: { slotId: input.slotId, cardId: null } });
@@ -248,12 +350,31 @@ export function equipFromInventory(
     if (!extracted.removed) {
       throw new DomainError("Этой детали нет на складе команды", 404);
     }
+    const poppedMeta = popWarehouseItem(syncedWarehouse, card.id);
+    const incomingPenalties = poppedMeta.popped?.statPenalties ?? {};
+    const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+    if (Object.keys(incomingPenalties).length > 0) {
+      nextEquippedPenalties[input.slotId] = incomingPenalties;
+    } else {
+      delete nextEquippedPenalties[input.slotId];
+    }
     const nextInventory = currentInSlot ? [...extracted.next, currentInSlot] : extracted.next;
+    const nextWarehouseItems = currentInSlot
+      ? [
+          ...poppedMeta.nextItems,
+          makeWarehouseMeta(currentInSlot, ctx.event.currentDay, currentSlotPenalties),
+        ]
+      : poppedMeta.nextItems;
     await ctx.tx
       .update(teams)
       .set({
         equipped: { ...team.equipped, [input.slotId]: card.id },
         inventory: nextInventory,
+        roundState: {
+          ...prevRound,
+          warehouseItems: nextWarehouseItems,
+          equippedCardPenalties: nextEquippedPenalties,
+        },
       })
       .where(eq(teams.id, team.id));
     ctx.log({ teamId: team.id, kind: "equip-swap", data: { slotId: input.slotId, cardId: card.id } });
@@ -293,14 +414,29 @@ export function createP2PListing(
 
     let nextInventory = team.inventory;
     let nextEquipped = team.equipped;
+    const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+    let nextWarehouseItems = syncWarehouseItems(
+      team.inventory,
+      prevRound.warehouseItems,
+      ctx.event.currentDay,
+    );
+    const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+    let listedPenalties: Record<string, number> = {};
 
     const fromInv = removeOnce(team.inventory, card.id);
     if (fromInv.removed) {
       nextInventory = fromInv.next;
+      const popped = popWarehouseItem(nextWarehouseItems, card.id);
+      nextWarehouseItems = popped.nextItems;
+      listedPenalties = popped.popped?.statPenalties ?? {};
     } else if (input.fromEquippedSlot && team.equipped[input.fromEquippedSlot] === card.id) {
       nextEquipped = { ...team.equipped, [input.fromEquippedSlot]: null };
+      listedPenalties = nextEquippedPenalties[input.fromEquippedSlot] ?? {};
+      delete nextEquippedPenalties[input.fromEquippedSlot];
     } else if (team.equipped[card.slotId] === card.id) {
       nextEquipped = { ...team.equipped, [card.slotId]: null };
+      listedPenalties = nextEquippedPenalties[card.slotId] ?? {};
+      delete nextEquippedPenalties[card.slotId];
     } else {
       throw new DomainError("У команды нет свободной копии этой детали для продажи", 404);
     }
@@ -308,7 +444,15 @@ export function createP2PListing(
     const listingId = `lot-${randomUUID()}`;
     await ctx.tx
       .update(teams)
-      .set({ equipped: nextEquipped, inventory: nextInventory })
+      .set({
+        equipped: nextEquipped,
+        inventory: nextInventory,
+        roundState: {
+          ...prevRound,
+          warehouseItems: nextWarehouseItems,
+          equippedCardPenalties: nextEquippedPenalties,
+        },
+      })
       .where(eq(teams.id, team.id));
     await ctx.tx.insert(marketListings).values({
       id: listingId,
@@ -316,6 +460,7 @@ export function createP2PListing(
       sellerTeamId: team.id,
       cardId: card.id,
       price: input.price,
+      statPenalties: listedPenalties,
       status: "open",
     });
     ctx.log({ teamId: team.id, kind: "p2p-list", data: { listingId, cardId: card.id, price: input.price } });
@@ -333,10 +478,25 @@ export function cancelP2PListing(options: MutationOptions, listingId: string) {
     if (listing?.status !== "open") throw new DomainError("Лот уже закрыт", 409);
     if (listing.sellerTeamId !== team.id) throw new DomainError("Можно снять только лот своей команды", 403);
 
+    const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+    const syncedWarehouse = syncWarehouseItems(
+      team.inventory,
+      prevRound.warehouseItems,
+      ctx.event.currentDay,
+    );
     await ctx.tx.update(marketListings).set({ status: "cancelled" }).where(eq(marketListings.id, listing.id));
     await ctx.tx
       .update(teams)
-      .set({ inventory: [...team.inventory, listing.cardId] })
+      .set({
+        inventory: [...team.inventory, listing.cardId],
+        roundState: {
+          ...prevRound,
+          warehouseItems: [
+            ...syncedWarehouse,
+            makeWarehouseMeta(listing.cardId, ctx.event.currentDay, listing.statPenalties ?? {}),
+          ],
+        },
+      })
       .where(eq(teams.id, team.id));
     ctx.log({ teamId: team.id, kind: "p2p-cancel", data: { listingId, cardId: listing.cardId } });
     return { listingId };
@@ -391,6 +551,36 @@ async function executeBuyP2P(ctx: MutationContext, buyerTeamId: string, listingI
       ? [...buyer.inventory, prevInSlot]
       : buyer.inventory;
 
+  const buyerRound = TeamRoundStateSchema.parse(buyer.roundState ?? {});
+  const syncedBuyerWarehouse = syncWarehouseItems(
+    buyer.inventory,
+    buyerRound.warehouseItems,
+    ctx.event.currentDay,
+  );
+  const incomingPenalties = listing.statPenalties ?? {};
+  const nextBuyerEquippedPenalties = { ...buyerRound.equippedCardPenalties };
+  let nextBuyerWarehouseItems = syncedBuyerWarehouse;
+
+  if (!shouldEquipNow) {
+    nextBuyerWarehouseItems = [
+      ...syncedBuyerWarehouse,
+      makeWarehouseMeta(card.id, ctx.event.currentDay, incomingPenalties),
+    ];
+  } else {
+    const prevSlotPenalties = nextBuyerEquippedPenalties[card.slotId] ?? {};
+    if (Object.keys(incomingPenalties).length > 0) {
+      nextBuyerEquippedPenalties[card.slotId] = incomingPenalties;
+    } else {
+      delete nextBuyerEquippedPenalties[card.slotId];
+    }
+    if (prevInSlot && template.features.slotInventory) {
+      nextBuyerWarehouseItems = [
+        ...syncedBuyerWarehouse,
+        makeWarehouseMeta(prevInSlot, ctx.event.currentDay, prevSlotPenalties),
+      ];
+    }
+  }
+
   await ctx.tx
     .update(marketListings)
     .set({ status: "sold", buyerTeamId: buyer.id })
@@ -405,6 +595,11 @@ async function executeBuyP2P(ctx: MutationContext, buyerTeamId: string, listingI
       equipped: nextBuyerEquipped,
       inventory: nextBuyerInventory,
       badges: withBadge(buyer.badges, "Инженерный трейд"),
+      roundState: {
+        ...buyerRound,
+        warehouseItems: nextBuyerWarehouseItems,
+        equippedCardPenalties: nextBuyerEquippedPenalties,
+      },
     })
     .where(eq(teams.id, buyer.id));
   await ctx.tx
@@ -812,5 +1007,57 @@ export function saveTransferNote(options: MutationOptions, input: { note: string
       data: { note: cleanNote },
     });
     return { transferNote: cleanNote };
+  });
+}
+
+export function requestCaptaincy(options: MutationOptions) {
+  return mutateEvent(options, async (ctx) => {
+    const { team, member } = await requireMember(ctx.tx, ctx.event.id, ctx.actor);
+    if (member.role === "captain") {
+      throw new DomainError("Вы уже являетесь капитаном команды", 409);
+    }
+
+    const [existing] = await ctx.tx
+      .select()
+      .from(captainRequests)
+      .where(
+        and(
+          eq(captainRequests.eventId, ctx.event.id),
+          eq(captainRequests.teamId, team.id),
+          eq(captainRequests.fromUserId, member.userId),
+          eq(captainRequests.status, "pending"),
+        ),
+      )
+      .limit(1);
+
+    if (existing) {
+      return { requestId: existing.id, alreadyPending: true };
+    }
+
+    const requestId = `cap-${randomUUID()}`;
+    await ctx.tx.insert(captainRequests).values({
+      id: requestId,
+      eventId: ctx.event.id,
+      teamId: team.id,
+      fromUserId: member.userId,
+      fromName: member.displayName,
+      fromUsername: member.username ?? null,
+      status: "pending",
+    });
+
+    ctx.log({
+      teamId: team.id,
+      kind: "captain-request",
+      data: { requestId, fromUserId: member.userId, fromName: member.displayName },
+    });
+
+    ctx.alert({
+      target: "admins",
+      text: `Заявка на капитанство: ${member.displayName} хочет стать капитаном команды «${team.name}».`,
+      ctaLabel: "Открыть Команды",
+      ctaPath: "/?surface=admin",
+    });
+
+    return { requestId, alreadyPending: false };
   });
 }

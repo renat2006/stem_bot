@@ -1,4 +1,12 @@
-import { ROVER_EVENT_CELLS, ROVER_SPRINT_TEMPLATE } from "./rover-preset.js";
+import {
+  buildRoverBoardCells,
+  buildRoverBoardFromSeed,
+  ROVER_EVENT_CELLS,
+  ROVER_FIELD_VARIANTS,
+  ROVER_SPRINT_TEMPLATE,
+  type RoverCellKind,
+  type RoverFieldVariant,
+} from "./rover-preset.js";
 import { BoardCellSchema, type CardRarity, type GameTemplate, GameTemplateSchema } from "./schema.js";
 
 function rarityForTier(tier: number): CardRarity {
@@ -10,12 +18,21 @@ function rarityForTier(tier: number): CardRarity {
 function buildPreset(raw: Record<string, unknown>): GameTemplate {
   const cards = ((raw.cards as Array<Record<string, unknown>>) ?? []).map((card) => ({
     ...card,
+    stock: 1,
     rarity: card.rarity ?? rarityForTier(Number(card.tier ?? 1)),
   }));
   return GameTemplateSchema.parse({ ...raw, cards });
 }
 
-export { ROVER_EVENT_CELLS, ROVER_SPRINT_TEMPLATE };
+export {
+  buildRoverBoardCells,
+  buildRoverBoardFromSeed,
+  ROVER_EVENT_CELLS,
+  ROVER_FIELD_VARIANTS,
+  ROVER_SPRINT_TEMPLATE,
+  type RoverCellKind,
+  type RoverFieldVariant,
+};
 
 const classicCells = {
   start: { type: "start", label: "Старт", description: "Стартовая клетка внешнего квадрата." },

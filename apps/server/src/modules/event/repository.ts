@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
 import {
   auctions,
+  captainRequests,
   cardStock,
   events,
   ledger,
@@ -82,47 +83,62 @@ export async function loadEventGraph(
   feedTeamId: string | null,
   feedAll: boolean,
 ) {
-  const [event, teamRows, memberRows, stockRows, proposalRows, listingRows, auctionRows, feedRows] =
-    await Promise.all([
-      loadEvent(db, eventId),
-      db.select().from(teams).where(eq(teams.eventId, eventId)).orderBy(teams.createdAt),
-      db.select().from(members).where(eq(members.eventId, eventId)).orderBy(members.joinedAt),
-      db.select().from(cardStock).where(eq(cardStock.eventId, eventId)),
-      db
-        .select()
-        .from(proposals)
-        .where(and(eq(proposals.eventId, eventId), eq(proposals.status, "open")))
-        .orderBy(desc(proposals.createdAt)),
-      db
-        .select()
-        .from(marketListings)
-        .where(and(eq(marketListings.eventId, eventId), eq(marketListings.status, "open")))
-        .orderBy(desc(marketListings.createdAt)),
-      db
-        .select()
-        .from(auctions)
-        .where(eq(auctions.eventId, eventId))
-        .orderBy(desc(auctions.createdAt))
-        .limit(12),
-      feedAll || feedTeamId
-        ? db
-            .select()
-            .from(ledger)
-            .where(
-              feedAll
-                ? eq(ledger.eventId, eventId)
-                : and(eq(ledger.eventId, eventId), inArray(ledger.teamId, [feedTeamId ?? ""])),
-            )
-            .orderBy(desc(ledger.id))
-            .limit(150)
-        : Promise.resolve([]),
-    ]);
+  const [
+    event,
+    teamRows,
+    memberRows,
+    stockRows,
+    proposalRows,
+    captainRequestRows,
+    listingRows,
+    auctionRows,
+    feedRows,
+  ] = await Promise.all([
+    loadEvent(db, eventId),
+    db.select().from(teams).where(eq(teams.eventId, eventId)).orderBy(teams.createdAt),
+    db.select().from(members).where(eq(members.eventId, eventId)).orderBy(members.joinedAt),
+    db.select().from(cardStock).where(eq(cardStock.eventId, eventId)),
+    db
+      .select()
+      .from(proposals)
+      .where(and(eq(proposals.eventId, eventId), eq(proposals.status, "open")))
+      .orderBy(desc(proposals.createdAt)),
+    db
+      .select()
+      .from(captainRequests)
+      .where(and(eq(captainRequests.eventId, eventId), eq(captainRequests.status, "pending")))
+      .orderBy(desc(captainRequests.createdAt)),
+    db
+      .select()
+      .from(marketListings)
+      .where(and(eq(marketListings.eventId, eventId), eq(marketListings.status, "open")))
+      .orderBy(desc(marketListings.createdAt)),
+    db
+      .select()
+      .from(auctions)
+      .where(eq(auctions.eventId, eventId))
+      .orderBy(desc(auctions.createdAt))
+      .limit(12),
+    feedAll || feedTeamId
+      ? db
+          .select()
+          .from(ledger)
+          .where(
+            feedAll
+              ? eq(ledger.eventId, eventId)
+              : and(eq(ledger.eventId, eventId), inArray(ledger.teamId, [feedTeamId ?? ""])),
+          )
+          .orderBy(desc(ledger.id))
+          .limit(150)
+      : Promise.resolve([]),
+  ]);
   return {
     event,
     teamRows,
     memberRows,
     stockRows,
     proposalRows,
+    captainRequestRows,
     listingRows,
     auctionRows,
     feedRows,

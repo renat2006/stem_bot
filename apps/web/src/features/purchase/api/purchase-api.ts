@@ -36,3 +36,5 @@ export const submitDiagnosisVerdict = (hypothesisId: string) =>
   postJson<LiveState>("/api/team/diagnosis/verdict", { hypothesisId });
 
 export const saveTransferNote = (note: string) => postJson<LiveState>("/api/team/transfer-note", { note });
+
+export const requestCaptaincy = () => postJson<LiveState>("/api/team/request-captain", {});

@@ -8,6 +8,7 @@ export {
   pingTeamSlot,
   placeAuctionBid,
   proposeCard,
+  requestCaptaincy,
   resolveProposal,
   runDiagnosisProbe,
   saveTransferNote,

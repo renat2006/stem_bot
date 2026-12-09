@@ -40,7 +40,7 @@ test("организатор собирает смену на 320 px и реда
   expect(started.template.coverId).toBe(started.template.cards[0].imageId);
   const image = await request.get("/api/images/" + started.template.coverId);
   expect(image.headers()["content-type"]).toBe("image/webp");
-  await page.getByRole("button", { name: "Карты", exact: true }).click();
+  await page.getByRole("button", { name: "Рынок", exact: true }).click();
   await page.getByRole("button", { name: /Лунная камера/ }).click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Название детали").fill("Камера ровера");

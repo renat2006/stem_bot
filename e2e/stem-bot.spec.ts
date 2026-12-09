@@ -43,7 +43,7 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
     await expect(adminPage.getByRole("heading", { name: /Вход в команду/ })).toBeVisible();
     await adminPage.getByRole("button", { name: "Закрыть окно" }).click();
 
-    await adminPage.getByRole("button", { name: "Карты", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Рынок", exact: true }).click();
     await adminPage.getByRole("button", { name: "Новая", exact: true }).click();
     await adminPage.getByPlaceholder("Например: Плазменный гироскоп").fill("Титановый дальномер");
     await adminPage.getByRole("button", { name: "Сохранить деталь" }).click();
@@ -54,9 +54,9 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
     await expect(adminPage.getByText(/Черновик готов/)).toBeVisible();
     await adminPage.getByRole("button", { name: "Добавить к рынку" }).click();
 
-    await adminPage.getByRole("button", { name: "Баланс", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Поле", exact: true }).click();
     await expect(adminPage.getByText("Советник баланса и динамики")).toBeVisible();
-    await adminPage.getByText("Настроить механики", { exact: true }).click();
+    await adminPage.getByText("Все рубильники механик", { exact: true }).click();
     const p2pSwitch = adminPage.getByRole("switch", { name: "Биржа между командами" });
     await expect(p2pSwitch).toHaveAttribute("aria-checked", "true");
     await p2pSwitch.click();
@@ -121,7 +121,7 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
 
     await bobPage
       .getByRole("navigation", { name: "Нижняя панель игрока" })
-      .getByRole("button", { name: "Магазин" })
+      .getByRole("button", { name: "Рынок" })
       .click();
     await bobPage.getByText("Титановый дальномер").first().click();
     await bobPage.getByRole("button", { name: /Предложить/ }).click();
@@ -132,7 +132,10 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
 
     await alicePage.locator(".slot-list button", { hasText: "Титановый дальномер" }).click();
     await alicePage.getByRole("button", { name: "Снять на склад" }).click();
-    await alicePage.getByRole("button", { name: /Склад \(1\)/ }).click();
+    await alicePage
+      .getByRole("button", { name: /Склад \(1\)/ })
+      .first()
+      .click();
     await alicePage.getByRole("button", { name: "На биржу" }).click();
     await alicePage.getByRole("button", { name: /Выставить за/ }).click();
 
@@ -148,13 +151,13 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
 
     await kiraPage
       .getByRole("navigation", { name: "Нижняя панель игрока" })
-      .getByRole("button", { name: "Магазин" })
+      .getByRole("button", { name: "Рынок" })
       .click();
     await kiraPage.getByRole("button", { name: /^Биржа/ }).click();
     await kiraPage.getByRole("button", { name: "Осмотреть" }).first().click();
     await kiraPage.getByRole("button", { name: /Купить за/ }).click();
 
-    await adminPage.getByRole("button", { name: "Карты", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Рынок", exact: true }).click();
     await adminPage.getByRole("button", { name: "Аукцион", exact: true }).click();
     await adminPage.getByLabel(/Старт \(/).fill("2");
     await adminPage.getByRole("button", { name: "Запустить торг" }).click();
@@ -181,7 +184,10 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
     }
     await adminPage.getByRole("button", { name: "Применить ход по треку" }).click();
 
-    await kiraPage.getByRole("button", { name: "Поле и правила" }).click();
+    await kiraPage
+      .getByRole("navigation", { name: "Нижняя панель игрока" })
+      .getByRole("button", { name: "Поле" })
+      .click();
     await expect(kiraPage.getByText("Справочник механик (FAQ)")).toBeVisible();
 
     const projectorCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
@@ -495,7 +501,7 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
     await page.screenshot({ path: `${ARTIFACT_DIR}/atlas_v2_admin_mobile_360.png` });
 
     await page.setViewportSize({ width: 320, height: 650 });
-    for (const section of ["Команды", "Баланс", "Карты", "Настройка смены"]) {
+    for (const section of ["Команды", "Поле", "Рынок", "Настройка смены"]) {
       await page.getByRole("button", { name: section, exact: true }).click();
       const spills = await page
         .locator(".atlas-studio")
@@ -536,7 +542,7 @@ test.describe("STEM Bot Field Atlas + Engine 3.0 full lifecycle", () => {
 
     await page
       .getByRole("navigation", { name: "Нижняя панель игрока" })
-      .getByRole("button", { name: "Магазин" })
+      .getByRole("button", { name: "Рынок" })
       .click();
     await assertCleanGeometry(page, "player-market-360");
     await page.screenshot({ path: `${ARTIFACT_DIR}/atlas_v2_market_mobile_360.png` });

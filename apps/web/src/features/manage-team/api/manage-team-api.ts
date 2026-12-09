@@ -13,3 +13,8 @@ export const removeMember = (userId: number) => postJson<LiveState>("/api/admin/
 
 export const renameTeam = (teamId: string, name: string) =>
   postJson<LiveState>("/api/admin/teams/rename", { teamId, name });
+
+export const decideCaptainRequest = (requestId: string, decision: "approve" | "reject") =>
+  postJson<LiveState>(`/api/admin/captain-requests/${encodeURIComponent(requestId)}/decision`, {
+    decision,
+  });

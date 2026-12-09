@@ -106,9 +106,9 @@ test("Экспедиция Роверов: новое поле заказчик�
     .getByRole("combobox");
   const n = await controls.count();
   for (let i = 0; i < n; i++) {
-    await controls.nth(i).selectOption(i === 0 ? "3" : i === 1 ? "6" : "4");
+    await controls.nth(i).selectOption(i === 0 ? "2" : i === 1 ? "8" : "4");
   }
-  await expect(admin.getByText(/Мастерская: получено \+5 Детали/).first()).toBeVisible();
+  await expect(admin.getByText(/Сервер начислит\/спишет:.*\+5 Детали/).first()).toBeVisible();
   await admin.getByRole("button", { name: "Применить ход по треку" }).click();
 
   await player.getByRole("button", { name: "Результаты и поле" }).click();
@@ -117,7 +117,7 @@ test("Экспедиция Роверов: новое поле заказчик�
     .getByRole("button", { name: /Болото/ })
     .first()
     .click();
-  await expect(player.getByText(/потеряйте 1 Запчасть/)).toBeVisible();
+  await expect(player.getByText(/потеряйте 1 Запчасть/).first()).toBeVisible();
   await player.screenshot({ path: `${ARTIFACT_DIR}/rover_board_mobile_390.png` });
 
   const projector = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });

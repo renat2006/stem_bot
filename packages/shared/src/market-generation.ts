@@ -6,7 +6,7 @@ import {
   CardRaritySchema,
   DayScheduleItemSchema,
   EffectScopeSchema,
-  FeatureFlagsSchema,
+  FeatureFlagsPatchSchema,
   type GameTemplate,
   ImageIdSchema,
   LoreBriefingSchema,
@@ -36,16 +36,9 @@ export const ShiftWizardInputSchema = z.object({
   daySchedule: z.array(DayScheduleItemSchema).max(10).optional(),
   cards: z.array(CardItemSchema).min(1).max(150).optional(),
   teamNames: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-  features: FeatureFlagsSchema.pick({
-    p2pMarket: true,
-    auctions: true,
-    slotInventory: true,
-    storyBriefings: true,
-    dayEvents: true,
-    catchUpBonus: true,
-  })
-    .partial()
-    .optional(),
+  dailyPurchaseLimit: z.number().int().min(1).max(10).nullable().optional(),
+  boardVariantId: z.string().max(80).optional(),
+  features: FeatureFlagsPatchSchema.optional(),
   baseTemplateId: z.string().default("rover-sprint-cu"),
   useAiLoreAndCards: z.boolean().default(false),
   cardCount: z.number().int().min(12).max(36).default(18),

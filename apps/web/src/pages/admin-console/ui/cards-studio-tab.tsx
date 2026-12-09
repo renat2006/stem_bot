@@ -12,6 +12,8 @@ import {
   type MarketDraftRecord,
   removeCard,
   startAuction,
+  updateFeatures,
+  updatePurchaseLimit,
   upsertCard,
 } from "../../../features/control-shift/index.js";
 import type { RunAction } from "../../../shared/lib/index.js";
@@ -24,6 +26,7 @@ import {
   RARITY_LABEL,
   RarityBadge,
   SCOPE_LABEL,
+  ToggleSwitch,
 } from "../../../shared/ui/index.js";
 
 import { ImageField } from "./image-field.js";
@@ -96,8 +99,8 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
         rarity: "rare",
         price: 6,
         dayAvailable: gameState.currentDay,
-        stock: 2,
-        stockLeft: 2,
+        stock: 1,
+        stockLeft: 1,
         stats: Object.fromEntries(template.stats.map((s, idx) => [s.id, idx === 0 ? 3 : idx === 1 ? -1 : 0])),
         effectScope: undefined,
         flavor: "",
@@ -145,6 +148,82 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
 
   return (
     <div className="space-y-4">
+      <ModuleCard
+        title="Правила рынка и склада"
+        subtitle="Лимит покупок, единичные экземпляры, показ покупателя и старение деталей"
+      >
+        <div className="space-y-3.5">
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-fg">
+              Лимит покупок в день на команду:{" "}
+              <strong className="text-ac">
+                {gameState.dailyPurchaseLimit === null ? "без лимита" : gameState.dailyPurchaseLimit}
+              </strong>
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {([1, 2, 3, 4, null] as const).map((val) => {
+                const active = gameState.dailyPurchaseLimit === val;
+                return (
+                  <button
+                    key={val === null ? "unlimited" : val}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => void run(() => updatePurchaseLimit(val))}
+                    className={`min-h-[40px] rounded-xl border px-3.5 text-xs font-bold transition ${
+                      active ? "border-ac bg-ac text-acfg" : "border-ln bg-sf2 text-fg"
+                    }`}
+                  >
+                    {val === null ? "Без лимита" : `${val} в день`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <ToggleSwitch
+            checked={template.features.showMarketBuyer}
+            onChange={(checked) => void run(() => updateFeatures({ showMarketBuyer: checked }))}
+            label="Показывать команду покупателя на проданных деталях"
+            description="Если включено, игроки видят подпись «Купила команда …». По умолчанию выключено (видно только «Продано»)."
+          />
+
+          <ToggleSwitch
+            checked={template.features.warehouseDecay}
+            onChange={(checked) => void run(() => updateFeatures({ warehouseDecay: checked }))}
+            label="Старение деталей на складе («протухание»)"
+            description="Детали, лежащие на складе без установки, постепенно теряют характеристики — это стимулирует торговлю на бирже."
+          />
+
+          {template.features.warehouseDecay && (
+            <div className="space-y-1.5 rounded-xl border border-ln bg-sf2 p-3">
+              <span className="text-xs font-semibold text-fg">
+                Интервал старения на складе: каждые{" "}
+                <strong className="text-ac">{template.features.warehouseDecayIntervalDays} дн.</strong> (−1
+                ед. характеристики)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {([1, 2, 3, 4] as const).map((days) => {
+                  const active = template.features.warehouseDecayIntervalDays === days;
+                  return (
+                    <button
+                      key={days}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => void run(() => updateFeatures({ warehouseDecayIntervalDays: days }))}
+                      className={`min-h-[38px] rounded-lg border px-3 text-xs font-bold transition ${
+                        active ? "border-ac bg-ac text-acfg" : "border-ln bg-sf text-fg"
+                      }`}
+                    >
+                      Каждые {days} дн.
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </ModuleCard>
+
       <nav className="studio-steps" aria-label="Работа с картами">
         {[
           ["catalog", "Каталог"],
@@ -210,6 +289,7 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {filtered.map((card) => {
                 const left = gameState.cardStockLeft[card.id] ?? card.stock;
+                const soldTo = gameState.cardSoldTo[card.id];
                 return (
                   <button
                     key={card.id}
@@ -227,6 +307,9 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
                       </div>
                       <p className="truncate text-sm font-semibold text-fg">{card.name}</p>
                       <StatDeltaList stats={template.stats} deltas={card.stats} />
+                      {left <= 0 && soldTo && (
+                        <p className="truncate text-[11px] text-mu">Купила: «{soldTo}»</p>
+                      )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <span className="flex items-center gap-1 font-mono text-base font-semibold text-fg">

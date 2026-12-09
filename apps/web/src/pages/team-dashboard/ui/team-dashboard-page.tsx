@@ -1,5 +1,5 @@
-import { type CardItem, resolveDayEngine, resolveLexicon, usesPhysicalBoard } from "@stem/shared";
-import { Compass, Settings, ShoppingBag, Wrench } from "lucide-react";
+import { type CardItem, resolveDayEngine, usesPhysicalBoard } from "@stem/shared";
+import { Compass, ShoppingBag, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { GameSnapshot, TeamWithStats } from "../../../entities/game/index.js";
 import { undoLastPurchase } from "../../../features/purchase/index.js";
@@ -9,7 +9,7 @@ import {
   useTelegram,
   useTelegramBackButton,
 } from "../../../shared/lib/index.js";
-import { BottomSheet, Mark, SpiralBoard, TabletopBoard, ToastWithUndo } from "../../../shared/ui/index.js";
+import { BottomSheet, SpiralBoard, TabletopBoard, ToastWithUndo } from "../../../shared/ui/index.js";
 import { PlayerGuide } from "../../../widgets/player-guide/index.js";
 import { SettingsSheet } from "../../../widgets/settings-sheet/index.js";
 import { Shop } from "../../../widgets/shop/index.js";
@@ -18,13 +18,15 @@ import { HomeScreen } from "./home-screen.js";
 import { LoreBriefingSheet } from "./lore-sheet.js";
 import { RulesRows } from "./rules-rows.js";
 import { RulesScreen } from "./rules-screen.js";
+import { TeamStatusBar } from "./team-status-bar.js";
+import { type SellModalTarget, WarehouseSheet } from "./warehouse-sheet.js";
 
 type Screen = "home" | "market" | "race";
 
 const TABS: Array<{ id: Screen; label: string; icon: typeof Wrench }> = [
-  { id: "home", label: "Ангар", icon: Wrench },
+  { id: "home", label: "Команда", icon: Wrench },
   { id: "market", label: "Рынок", icon: ShoppingBag },
-  { id: "race", label: "Маршрут и FAQ", icon: Compass },
+  { id: "race", label: "Поле", icon: Compass },
 ];
 
 const ONBOARDED_KEY = "stem_onboarded";
@@ -73,11 +75,14 @@ export function TeamDashboardPage({
 }: TeamDashboardPageProps) {
   const { hapticTap } = useTelegram();
   const { template, gameState, viewer } = snapshot;
-  const lexicon = snapshot.lexicon ?? resolveLexicon(template);
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [onboarded, setOnboarded] = useState(() => readOnboarded(template.id));
   const [slotFilter, setSlotFilter] = useState("all");
   const [helpKey, setHelpKey] = useState<HelpKey | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [warehouseOpen, setWarehouseOpen] = useState(false);
+  const [sellTarget, setSellTarget] = useState<SellModalTarget | null>(null);
+  const [sellPrice, setSellPrice] = useState(4);
   const [toast, setToast] = useState<{ text: string; canUndo?: boolean } | null>(null);
 
   useEffect(() => {
@@ -98,11 +103,17 @@ export function TeamDashboardPage({
     return () => clearTimeout(timeout);
   }, [toast]);
 
-  useTelegramBackButton(Boolean(helpKey || loreOpen || settingsOpen), () => {
-    if (helpKey) setHelpKey(null);
-    else if (loreOpen) onCloseLore();
-    else if (settingsOpen) onCloseSettings();
-  });
+  useTelegramBackButton(
+    Boolean(rulesOpen || warehouseOpen || sellTarget || helpKey || loreOpen || settingsOpen),
+    () => {
+      if (rulesOpen) setRulesOpen(false);
+      else if (sellTarget) setSellTarget(null);
+      else if (warehouseOpen) setWarehouseOpen(false);
+      else if (helpKey) setHelpKey(null);
+      else if (loreOpen) onCloseLore();
+      else if (settingsOpen) onCloseSettings();
+    },
+  );
 
   const finishOnboarding = () => {
     try {
@@ -139,56 +150,32 @@ export function TeamDashboardPage({
     setScreen(next);
   };
 
-  const mobileLabels: Record<Screen, string> = { home: "Команда", market: "Магазин", race: "Поле и правила" };
+  const mobileLabels: Record<Screen, string> = { home: "Команда", market: "Рынок", race: "Поле" };
   const rankedTeams = [...snapshot.teams].sort((a, b) => b.trackPosition - a.trackPosition);
+
+  const openSellModal = (card: CardItem, fromEquippedSlot?: string) => {
+    hapticTap();
+    setWarehouseOpen(false);
+    setSellTarget({ card, fromEquippedSlot });
+    setSellPrice(Math.max(1, card.price));
+  };
 
   return (
     <article className="atlas-player">
-      <header>
-        <button
-          type="button"
-          className="story-btn"
-          aria-label="Сюжетная сводка дня"
-          onClick={() => {
-            hapticTap();
-            onOpenLore();
-          }}
-        >
-          <Mark kind="team" />
-        </button>
-        <div className="min-w-0">
-          <span className="block truncate text-sm font-extrabold text-fg">{team.name}</span>
-          <span className="block text-xs font-semibold text-mu">
-            День {gameState.currentDay} · {team.currency} {lexicon.currencyUnit}
-          </span>
-        </div>
-        <div className="header-actions">
-          {!physical && template.features.offClassPlayground !== false && (
-            <button
-              type="button"
-              aria-label="Тренировка без зачёта"
-              onClick={() => {
-                hapticTap();
-                onOpenPlayground();
-              }}
-              className="atlas-icon-btn"
-            >
-              <Mark kind="practice" />
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="Настройки отображения"
-            onClick={() => {
-              hapticTap();
-              onOpenSettings();
-            }}
-            className="atlas-icon-btn"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
+      <TeamStatusBar
+        snapshot={snapshot}
+        team={team}
+        isCaptain={isCaptain}
+        marketOpen={marketOpen}
+        physical={physical}
+        onOpenWarehouse={() => setWarehouseOpen(true)}
+        onOpenRules={() => setRulesOpen(true)}
+        onOpenLore={onOpenLore}
+        onOpenSettings={onOpenSettings}
+        onOpenPlayground={onOpenPlayground}
+        onToast={(text) => setToast({ text })}
+        run={run}
+      />
 
       <nav aria-label="Разделы игрока" className="atlas-desktop-tabs">
         {TABS.map((t) => {
@@ -222,6 +209,8 @@ export function TeamDashboardPage({
             setSlotFilter(slotId);
             setScreen("market");
           }}
+          onOpenWarehouse={() => setWarehouseOpen(true)}
+          onOpenSellModal={openSellModal}
           onOpenTrack={() => setScreen("race")}
           onOpenLore={onOpenLore}
           onCardBought={onCardBought}
@@ -242,6 +231,7 @@ export function TeamDashboardPage({
           slotFilter={slotFilter}
           onChangeSlotFilter={setSlotFilter}
           role={isCaptain ? "captain" : "member"}
+          onOpenRules={() => setRulesOpen(true)}
           onCardBought={onCardBought}
           onCardProposed={() => setToast({ text: `Предложение отправлено ${captain}` })}
           onToast={(text) => setToast({ text })}
@@ -349,6 +339,32 @@ export function TeamDashboardPage({
           );
         })}
       </nav>
+
+      <WarehouseSheet
+        open={warehouseOpen}
+        onClose={() => setWarehouseOpen(false)}
+        team={team}
+        template={template}
+        gameState={gameState}
+        isCaptain={isCaptain}
+        marketOpen={marketOpen}
+        sellTarget={sellTarget}
+        sellPrice={sellPrice}
+        onChangeSellPrice={setSellPrice}
+        onOpenSellModal={openSellModal}
+        onCloseSellModal={() => setSellTarget(null)}
+        onToast={(text) => setToast({ text })}
+        run={run}
+      />
+
+      <BottomSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила игры и клеток">
+        <div className="space-y-4">
+          <RulesScreen sections={sections} rulesNote={gameState.rulesUpdatedNote} />
+          <button type="button" onClick={() => setRulesOpen(false)} className="atlas-primary">
+            Назад
+          </button>
+        </div>
+      </BottomSheet>
 
       <BottomSheet
         open={Boolean(helpSection)}

@@ -18,8 +18,8 @@
     "format": "biome check --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
-    "@playwright/test": "^1.65.1",
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
     "typescript": "^5.9.3",
     "zod": "^4.6.7"
   },

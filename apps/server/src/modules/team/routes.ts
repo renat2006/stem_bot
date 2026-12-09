@@ -17,10 +17,12 @@ import {
   proposeCard,
   requestCaptaincy,
   resolveProposal,
+  rollTeamDice,
   runDiagnosisProbe,
   saveTransferNote,
   submitDiagnosisVerdict,
   submitProgramOrder,
+  submitTeamBoardChoice,
   undoLastPurchase,
 } from "./service.js";
 
@@ -64,6 +66,21 @@ const VerdictInput = z.object({
 const TransferNoteInput = z.object({
   note: z.string().trim().min(1).max(240),
 });
+const DigitalBoardChoiceBody = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("buyoff"),
+    useBuyoff: z.boolean(),
+    dropSlotId: z.string().min(1).max(40).optional(),
+  }),
+  z.object({
+    type: z.literal("pitstop"),
+    cardId: z.string().min(1).max(80).nullable(),
+  }),
+  z.object({
+    type: z.literal("upgrade"),
+    cardIds: z.array(z.string().min(1).max(80)).max(2),
+  }),
+]);
 
 export const teamRouter = new Hono<AppEnv>()
   .use("*", requireIdentity)
@@ -150,5 +167,15 @@ export const teamRouter = new Hono<AppEnv>()
   .post("/request-captain", async (c) => {
     const options = await mutationOptions(c);
     await requestCaptaincy(options);
+    return stateResponse(c, options.eventId);
+  })
+  .post("/roll-dice", async (c) => {
+    const options = await mutationOptions(c);
+    await rollTeamDice(options);
+    return stateResponse(c, options.eventId);
+  })
+  .post("/board-choice", validateJson(DigitalBoardChoiceBody), async (c) => {
+    const options = await mutationOptions(c);
+    await submitTeamBoardChoice(options, c.req.valid("json"));
     return stateResponse(c, options.eventId);
   });

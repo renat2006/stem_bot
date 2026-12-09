@@ -137,3 +137,14 @@ export const updateCover = (coverId: string) => postJson<GameSnapshot>("/api/adm
 
 export const selectBoardVariant = (input: { variantId?: string; seed?: number }) =>
   postJson<GameSnapshot>("/api/admin/board-variant", input);
+
+export type AdminBoardChoicePayload =
+  | { type: "buyoff"; useBuyoff: boolean; dropSlotId?: string }
+  | { type: "pitstop"; cardId: string | null }
+  | { type: "upgrade"; cardIds: string[] };
+
+export const adminRollDice = (teamId?: string, forcedDice?: number) =>
+  postJson<LiveState>("/api/admin/roll-dice", { teamId, forcedDice });
+
+export const adminResolveBoardChoice = (teamId: string, choice: AdminBoardChoicePayload) =>
+  postJson<LiveState>("/api/admin/board-choice", { teamId, choice });

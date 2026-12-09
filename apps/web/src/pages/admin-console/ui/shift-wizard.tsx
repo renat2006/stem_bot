@@ -50,6 +50,7 @@ export function ShiftWizardSheet({
       dailyPurchaseLimit: 2 as number | null,
       boardVariantId: "more-workshop-early",
       flags: {
+        digitalBoardMode: false,
         p2pMarket: true,
         auctions: true,
         slotInventory: true,
@@ -314,6 +315,12 @@ export function ShiftWizardSheet({
             </div>
 
             <h3 className="atlas-h2">Дополнительные правила</h3>
+            <ToggleSwitch
+              checked={Boolean(flags.digitalBoardMode)}
+              onChange={(v) => setFlags({ ...flags, digitalBoardMode: v })}
+              label="Цифровое 3D-поле и кубик (без бумажного поля)"
+              description="Бросок 3D-кубика, Пит-стоп, Апгрейд и фишки полностью внутри бота и на экране 16:9"
+            />
             <ToggleSwitch
               checked={flags.p2pMarket}
               onChange={(v) => setFlags({ ...flags, p2pMarket: v })}

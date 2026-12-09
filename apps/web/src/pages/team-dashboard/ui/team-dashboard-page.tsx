@@ -14,6 +14,7 @@ import { PlayerGuide } from "../../../widgets/player-guide/index.js";
 import { SettingsSheet } from "../../../widgets/settings-sheet/index.js";
 import { Shop } from "../../../widgets/shop/index.js";
 import { buildRulesSections, type HelpKey } from "../lib/rules-sections.js";
+import { DigitalTurnPanel } from "./digital-turn-panel.js";
 import { HomeScreen } from "./home-screen.js";
 import { LoreBriefingSheet } from "./lore-sheet.js";
 import { RulesRows } from "./rules-rows.js";
@@ -241,6 +242,16 @@ export function TeamDashboardPage({
 
       {screen === "race" && (
         <div className="space-y-5">
+          {physical && template.features.digitalBoardMode && (
+            <DigitalTurnPanel
+              snapshot={snapshot}
+              team={team}
+              isCaptain={isCaptain}
+              run={run}
+              onToast={(text) => setToast({ text })}
+              hideWhenResolved
+            />
+          )}
           <div className="tablepage">
             {physical && template.boardCells.length === 16 ? (
               <>
@@ -256,17 +267,19 @@ export function TeamDashboardPage({
                   boardTokens={snapshot.teams.map((t) => ({
                     id: t.id,
                     name: t.name,
+                    monogram: t.monogram,
                     position: t.boardPosition,
                     highlight: t.id === team.id,
                   }))}
                   spiralTokens={snapshot.teams.map((t) => ({
                     id: t.id,
                     name: t.name,
+                    monogram: t.monogram,
                     position: t.trackPosition,
                     highlight: t.id === team.id,
                   }))}
                   viewerTeam={team}
-                  compact
+                  lastRoll={gameState.lastDiceRoll ?? null}
                 />
               </>
             ) : (

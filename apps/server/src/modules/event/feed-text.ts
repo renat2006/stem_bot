@@ -42,6 +42,8 @@ export function describeLedger(entry: LedgerLike, template: GameTemplate): strin
       return `Активирован модуль «${String(d.perkName ?? "")}» за ${-amount} ${currency}`;
     case "step":
       return d.summary ? String(d.summary) : `Ход ${signed}: сектор ${String(d.from)} → ${String(d.to)}`;
+    case "dice-roll":
+      return `Кубик ${String(d.dice ?? "")}: кл. ${String(d.fromBoardPos ?? "")} → ${String(d.toBoardPos ?? "")} (${String(d.cellLabel ?? "")})`;
     case "track":
       return `Смещение по маршруту ${signed}${d.reason ? `: ${String(d.reason)}` : ""}`;
     case "proposal":

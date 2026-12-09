@@ -26,6 +26,11 @@ import {
 import { config } from "../../shared/config.js";
 import { DomainError } from "../../shared/errors.js";
 import { requireCaptain, requireMember } from "../event/access.js";
+import {
+  type DigitalBoardChoiceInput,
+  executeDigitalDiceRoll,
+  resolveDigitalBoardChoice,
+} from "../event/digital-turn.js";
 import { type MutationContext, type MutationOptions, mutateEvent } from "../event/mutation.js";
 import { isMarketOpen, normalizeTemplate as parseTemplate } from "../event/snapshot.js";
 
@@ -1059,5 +1064,27 @@ export function requestCaptaincy(options: MutationOptions) {
     });
 
     return { requestId, alreadyPending: false };
+  });
+}
+
+export function rollTeamDice(options: MutationOptions) {
+  return mutateEvent(options, async (ctx) => {
+    const template = parseTemplate(ctx.event.template);
+    if (!template.features.digitalBoardMode) {
+      throw new DomainError("Цифровой кубик отключён — бросок проводится за настольным полем", 403);
+    }
+    const { team } = await requireCaptain(ctx.tx, ctx.event.id, ctx.actor);
+    return executeDigitalDiceRoll(ctx, team.id);
+  });
+}
+
+export function submitTeamBoardChoice(options: MutationOptions, choice: DigitalBoardChoiceInput) {
+  return mutateEvent(options, async (ctx) => {
+    const template = parseTemplate(ctx.event.template);
+    if (!template.features.digitalBoardMode) {
+      throw new DomainError("Цифровое поле отключено ведущим", 403);
+    }
+    const { team } = await requireCaptain(ctx.tx, ctx.event.id, ctx.actor);
+    return resolveDigitalBoardChoice(ctx, team.id, choice);
   });
 }

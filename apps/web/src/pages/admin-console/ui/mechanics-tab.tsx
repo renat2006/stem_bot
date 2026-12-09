@@ -18,6 +18,12 @@ type BooleanFeatureKey = {
 
 const FLAG_META: Array<{ key: BooleanFeatureKey; label: string; description: string }> = [
   {
+    key: "digitalBoardMode",
+    label: "Цифровое 3D-поле и кубик (100% в боте без бумажного поля)",
+    description:
+      "Капитаны сами бросают 3D-кубик и разыгрывают Пит-стоп, Апгрейд и Откуп в приложении, а экран 16:9 показывает живую анимацию",
+  },
+  {
     key: "p2pMarket",
     label: "Биржа между командами",
     description:
@@ -119,10 +125,28 @@ export function MechanicsTab({ snapshot, run }: { snapshot: GameSnapshot; run: R
           subtitle="Пресеты раскладки первых 6 клеток, генерация по сиду и динамические пороги"
         >
           <div className="space-y-4">
+            <ToggleSwitch
+              checked={Boolean(features.digitalBoardMode)}
+              onChange={(value) => void run(() => updateFeatures({ digitalBoardMode: value }))}
+              label="Цифровое 3D-поле и кубик (играть полностью в боте)"
+              description="Включает бросок 3D-кубика в телефоне капитана, интерактивный Пит-стоп/Апгрейд и шоу-режим на экране 16:9 без бумажного поля"
+            />
+
             <TabletopBoard
               template={template}
-              boardTokens={teams.map((t) => ({ id: t.id, name: t.name, position: t.boardPosition }))}
-              spiralTokens={teams.map((t) => ({ id: t.id, name: t.name, position: t.trackPosition }))}
+              boardTokens={teams.map((t) => ({
+                id: t.id,
+                name: t.name,
+                monogram: t.monogram,
+                position: t.boardPosition,
+              }))}
+              spiralTokens={teams.map((t) => ({
+                id: t.id,
+                name: t.name,
+                monogram: t.monogram,
+                position: t.trackPosition,
+              }))}
+              lastRoll={gameState.lastDiceRoll ?? null}
               compact
             />
 

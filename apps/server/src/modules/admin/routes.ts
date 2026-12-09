@@ -21,6 +21,8 @@ import { requireAdmin } from "../../shared/telegram-auth.js";
 import { validateJson } from "../../shared/validate-json.js";
 import {
   adjustTrack,
+  adminResolveBoardChoice,
+  adminRollDice,
   applyParetoFix,
   applyQuickFix,
   applyTurn,
@@ -188,6 +190,30 @@ const BoardVariantInput = z
   .refine((v) => Boolean(v.variantId || v.seed !== undefined), {
     message: "Выберите вариант поля или укажите сид",
   });
+const AdminRollDiceInput = z
+  .object({
+    teamId: z.string().trim().min(1).max(80).optional(),
+    forcedDice: z.number().int().min(1).max(6).optional(),
+  })
+  .optional();
+const AdminBoardChoiceInput = z.object({
+  teamId: z.string().trim().min(1).max(80),
+  choice: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("buyoff"),
+      useBuyoff: z.boolean(),
+      dropSlotId: z.string().min(1).max(40).optional(),
+    }),
+    z.object({
+      type: z.literal("pitstop"),
+      cardId: z.string().min(1).max(80).nullable(),
+    }),
+    z.object({
+      type: z.literal("upgrade"),
+      cardIds: z.array(z.string().min(1).max(80)).max(2),
+    }),
+  ]),
+});
 
 export const adminRouter = new Hono<AppEnv>()
   .use("*", requireAdmin)
@@ -399,4 +425,17 @@ export const adminRouter = new Hono<AppEnv>()
     const options = await mutationOptions(c);
     const result = await broadcastMessage(options, c.req.valid("json"));
     return c.json(result);
+  })
+  .post("/roll-dice", async (c) => {
+    const options = await mutationOptions(c);
+    const body = await c.req.json().catch(() => undefined);
+    const parsed = AdminRollDiceInput.safeParse(body);
+    if (!parsed.success) throw new DomainError("Некорректные параметры броска кубика", 400);
+    await adminRollDice(options, parsed.data);
+    return stateResponse(c, options.eventId);
+  })
+  .post("/board-choice", validateJson(AdminBoardChoiceInput), async (c) => {
+    const options = await mutationOptions(c);
+    await adminResolveBoardChoice(options, c.req.valid("json"));
+    return stateResponse(c, options.eventId);
   });

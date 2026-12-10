@@ -29,7 +29,6 @@ import {
   type ShiftPhase,
   type ShiftWizardInput,
   slugifyCardName,
-  syncWarehouseItems,
   TeamRoundStateSchema,
   type TemplateLexicon,
   usesPhysicalBoard,
@@ -62,6 +61,7 @@ import {
   resolveDigitalBoardChoice,
 } from "../event/digital-turn.js";
 import { type MutationOptions, mutateEvent } from "../event/mutation.js";
+import { settleSingleAuctionLot } from "../event/repository.js";
 import { newTeamValues, resetEventContent } from "../event/seed.js";
 import { normalizeTemplate, toTeam } from "../event/snapshot.js";
 
@@ -795,62 +795,49 @@ export function closeAuctionNow(options: MutationOptions, auctionId: string) {
       .where(and(eq(auctions.id, auctionId), eq(auctions.eventId, ctx.event.id)));
     if (lot?.status !== "open") throw new DomainError("Аукцион уже завершён", 409);
 
-    await ctx.tx
-      .update(auctions)
-      .set({ status: "settled", endsAt: new Date() })
-      .where(eq(auctions.id, lot.id));
-    if (lot.leaderTeamId) {
-      const [winner] = await ctx.tx.select().from(teams).where(eq(teams.id, lot.leaderTeamId));
-      if (winner) {
-        const card = template.cards.find((c) => c.id === lot.cardId);
-        const slotEmpty = card ? !winner.equipped[card.slotId] : false;
-        const nextEquipped =
-          card && slotEmpty ? { ...winner.equipped, [card.slotId]: card.id } : winner.equipped;
-        const nextInventory = card && slotEmpty ? winner.inventory : [...winner.inventory, lot.cardId];
-        const prevRound = TeamRoundStateSchema.parse(winner.roundState ?? {});
-        const syncedWarehouse = syncWarehouseItems(
-          winner.inventory,
-          prevRound.warehouseItems,
-          ctx.event.currentDay,
-        );
-        const nextWarehouseItems =
-          card && slotEmpty
-            ? syncedWarehouse
-            : [
-                ...syncedWarehouse,
-                {
-                  id: `wh-${randomUUID()}`,
-                  cardId: lot.cardId,
-                  storedDay: ctx.event.currentDay,
-                  idleDays: 0,
-                  statPenalties: {},
-                  lastDecayedDay: 0,
-                },
-              ];
-        await ctx.tx
-          .update(teams)
-          .set({
-            heldCurrency: Math.max(0, winner.heldCurrency - lot.currentBid),
-            equipped: nextEquipped,
-            inventory: nextInventory,
-            roundState: { ...prevRound, warehouseItems: nextWarehouseItems },
-          })
-          .where(eq(teams.id, winner.id));
-        ctx.log({
-          teamId: winner.id,
-          kind: "auction-won",
-          amount: -lot.currentBid,
-          data: { cardId: lot.cardId, bid: lot.currentBid },
-        });
-        ctx.alert({
-          target: "team",
-          teamId: winner.id,
-          text: `Победа на торгах: деталь «${card?.name ?? lot.cardId}» досталась вашей команде за ${lot.currentBid} ${template.currencyName}.`,
-          silent: true,
-          ctaLabel: "Открыть сборку",
-          ctaPath: "/",
-        });
-      }
+    const card = template.cards.find((c) => c.id === lot.cardId);
+    const res = await settleSingleAuctionLot(ctx.tx, ctx.event, lot, new Date());
+
+    if (res.winnerTeamId) {
+      ctx.log({
+        teamId: res.winnerTeamId,
+        kind: "auction-won",
+        amount: -lot.currentBid,
+        data: { cardId: lot.cardId, bid: lot.currentBid },
+      });
+      ctx.alert({
+        target: "team",
+        teamId: res.winnerTeamId,
+        text: `Победа на торгах: деталь «${card?.name ?? lot.cardId}» досталась вашей команде за ${lot.currentBid} ${template.currencyName}.`,
+        silent: true,
+        ctaLabel: "Открыть сборку",
+        ctaPath: "/",
+      });
+    }
+    if (res.sellerTeamId && res.sellerGain > 0) {
+      ctx.log({
+        teamId: res.sellerTeamId,
+        kind: "team-auction-sold",
+        amount: res.sellerGain,
+        data: { cardId: lot.cardId, bid: lot.currentBid },
+      });
+      ctx.alert({
+        target: "team",
+        teamId: res.sellerTeamId,
+        text: `Аукцион завершён: деталь «${card?.name ?? lot.cardId}» продана за ${lot.currentBid} (+${res.sellerGain} ${template.currencyName} на баланс команды).`,
+        silent: true,
+        ctaLabel: "Открыть рынок",
+        ctaPath: "/?tab=market",
+      });
+    } else if (res.sellerTeamId && res.returnedToSeller) {
+      ctx.alert({
+        target: "team",
+        teamId: res.sellerTeamId,
+        text: `Аукцион за «${card?.name ?? lot.cardId}» завершился без ставок — деталь возвращена на склад команды.`,
+        silent: true,
+        ctaLabel: "Открыть склад",
+        ctaPath: "/",
+      });
     }
     return { auctionId: lot.id };
   });

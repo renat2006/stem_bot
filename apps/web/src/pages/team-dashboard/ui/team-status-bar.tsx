@@ -49,11 +49,12 @@ export function TeamStatusBar({
   const hasPendingCapRequest = Boolean(
     snapshot.captainRequests?.some((r) => r.fromUserId === viewer.userId && r.status === "pending"),
   );
+  const otherTeams = snapshot.teams.filter((t) => t.id !== team.id);
 
   return (
     <section
       aria-label="Плашка команды и текущих характеристик"
-      className="sticky top-0 z-20 -mx-1 space-y-2 rounded-2xl border border-ln bg-bg/95 p-2.5 shadow-xs backdrop-blur-md"
+      className="sticky top-0 z-20 -mx-1 space-y-1.5 rounded-2xl border border-ln bg-bg/95 p-2 shadow-xs backdrop-blur-md"
       style={{ top: "calc(4px + var(--app-safe-top, 0px))" }}
     >
       <div className="flex items-center gap-1.5">
@@ -65,11 +66,11 @@ export function TeamStatusBar({
             setRosterOpen((prev) => !prev);
             setConfirmCapOpen(false);
           }}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-ln bg-sf px-3 py-1.5 text-left transition active:bg-sf2"
+          className="flex min-h-[42px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-xl border border-ln bg-sf px-2.5 py-1 text-left transition active:bg-sf2"
         >
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5">
-              <span className="truncate text-sm font-extrabold text-fg">{team.name}</span>
+              <span className="truncate text-xs font-extrabold text-fg sm:text-sm">{team.name}</span>
               <span
                 className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
                   isCaptain ? "bg-ac/15 text-ac" : "bg-sf2 text-mu"
@@ -78,11 +79,9 @@ export function TeamStatusBar({
                 {isCaptain ? "капитан" : "участник"}
               </span>
             </span>
-            <span className="mt-0.5 flex items-center gap-2 text-[11px] font-semibold text-mu">
-              <span className="inline-flex items-center gap-1">
-                <Users className="h-3 w-3" />
-                {memberCount} чел.
-              </span>
+            <span className="mt-0.5 flex items-center gap-1.5 text-[10.5px] leading-none font-semibold text-mu tabular-nums">
+              <Users className="h-3 w-3" />
+              <span>{memberCount} чел.</span>
               <span>·</span>
               <span>
                 День {gameState.currentDay}/{template.totalDays}
@@ -90,7 +89,7 @@ export function TeamStatusBar({
             </span>
           </span>
           <ChevronDown
-            className={`h-4 w-4 shrink-0 text-mu transition-transform ${rosterOpen ? "rotate-180" : ""}`}
+            className={`h-3.5 w-3.5 shrink-0 text-mu transition-transform ${rosterOpen ? "rotate-180" : ""}`}
           />
         </button>
 
@@ -101,7 +100,7 @@ export function TeamStatusBar({
             hapticTap();
             onOpenLore();
           }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-ac text-acfg"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ac text-acfg"
         >
           <Mark kind="team" />
         </button>
@@ -114,7 +113,7 @@ export function TeamStatusBar({
               hapticTap();
               onOpenPlayground();
             }}
-            className="atlas-icon-btn shrink-0"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ln bg-sf text-fg"
           >
             <Mark kind="practice" />
           </button>
@@ -127,14 +126,14 @@ export function TeamStatusBar({
             hapticTap();
             onOpenSettings();
           }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-ln bg-sf text-fg"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-ln bg-sf text-fg"
         >
           <Settings className="h-4 w-4" />
         </button>
       </div>
 
       {rosterOpen && (
-        <div className="space-y-2.5 rounded-xl border border-ln bg-sf p-3 text-xs">
+        <div className="max-h-[62dvh] space-y-2.5 overflow-y-auto rounded-xl border border-ln bg-sf p-3 text-xs">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="break-words text-sm font-extrabold text-fg">{team.name}</p>
@@ -180,6 +179,35 @@ export function TeamStatusBar({
             )}
           </div>
 
+          {otherTeams.length > 0 && (
+            <div className="space-y-1 border-t border-ln pt-2">
+              <p className="font-mono text-[10px] font-bold tracking-[0.05em] uppercase text-mu">
+                Другие команды смены ({otherTeams.length})
+              </p>
+              <div className="space-y-1">
+                {otherTeams.map((ot) => {
+                  const names = ot.members.filter((n) => n && n !== "•");
+                  return (
+                    <div
+                      key={ot.id}
+                      className="flex items-baseline justify-between gap-2 rounded-lg bg-sf2/70 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <strong className="font-bold text-fg">{ot.name}</strong>
+                        <span className="ml-1.5 text-mu">
+                          {names.length > 0 ? names.join(", ") : "ожидает входа"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono font-bold text-ac tabular-nums">
+                        {ot.trackPosition}/{template.trackMax}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {!isCaptain && (
             <div className="border-t border-ln pt-2">
               {hasPendingCapRequest ? (
@@ -193,7 +221,7 @@ export function TeamStatusBar({
                     hapticTap();
                     setConfirmCapOpen(true);
                   }}
-                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf2 px-3 text-xs font-bold text-fg"
+                  className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf2 px-3 text-xs font-bold text-fg"
                 >
                   <Crown className="h-3.5 w-3.5 text-ac" />
                   <span>Стать капитаном (заявка ведущему)</span>
@@ -212,14 +240,14 @@ export function TeamStatusBar({
                           if (ok) onToast("Заявка на капитанство отправлена ведущему");
                         });
                       }}
-                      className="min-h-[44px] rounded-xl bg-ac px-3 text-xs font-bold text-acfg"
+                      className="min-h-[42px] rounded-xl bg-ac px-3 text-xs font-bold text-acfg"
                     >
                       Подтвердить
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmCapOpen(false)}
-                      className="min-h-[44px] rounded-xl border border-ln bg-sf px-3 text-xs font-bold text-fg"
+                      className="min-h-[42px] rounded-xl border border-ln bg-sf px-3 text-xs font-bold text-fg"
                     >
                       Отмена
                     </button>
@@ -237,13 +265,13 @@ export function TeamStatusBar({
           return (
             <div
               key={stat.id}
-              className="flex min-w-0 flex-col justify-between rounded-xl border border-ln bg-sf px-1.5 py-1.5 sm:px-2.5"
+              className="flex min-w-0 flex-col justify-between rounded-xl border border-ln bg-sf px-1.5 py-1 sm:px-2.5"
             >
-              <span className="flex min-w-0 items-center gap-1 text-[9.5px] leading-tight font-semibold text-mu sm:text-[11px]">
-                <StatGlyph shape={stat.shape} color={stat.color} size={7} />
+              <span className="flex min-w-0 items-center gap-0.5 text-[9.5px] leading-tight font-semibold tracking-tight text-mu sm:gap-1 sm:text-[11px]">
+                <StatGlyph shape={stat.shape} color={stat.color} size={6} />
                 <span className="truncate">{stat.label}</span>
               </span>
-              <strong className="mt-0.5 font-mono text-sm leading-tight font-bold tabular-nums text-fg">
+              <strong className="mt-0.5 font-mono text-xs leading-none font-extrabold tabular-nums text-fg sm:text-sm">
                 {formatStatValue(val)}
               </strong>
             </div>
@@ -251,23 +279,20 @@ export function TeamStatusBar({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 rounded-xl bg-sf2 px-2.5 py-1.5 text-[11px] font-semibold">
-        <span className="font-mono tabular-nums text-fg">
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-sf2 px-2.5 py-1 text-[10.5px] font-semibold tabular-nums sm:text-[11px]">
+        <span className="font-mono text-fg">
           Шаг: <strong className="text-ac">+{team.computedStats.step.total}</strong>
         </span>
-        <span className="inline-flex items-center gap-1 font-mono tabular-nums text-fg">
+        <span className="inline-flex items-center gap-1 font-mono text-fg">
           <strong>{availableCurrency}</strong>
-          <Coin size={12} />
+          <Coin size={11} />
           <span className="text-mu">{lexicon.currencyUnit}</span>
         </span>
-        <span className="font-mono tabular-nums text-mu">
+        <span className="font-mono text-mu">
           Покупки:{" "}
           <strong className="text-fg">
             {team.purchasesToday}/{limit === null ? "∞" : limit}
           </strong>
-        </span>
-        <span className={marketOpen ? "text-pos" : "text-mu"}>
-          {marketOpen ? "Рынок открыт" : "Рынок закрыт"}
         </span>
       </div>
 
@@ -278,9 +303,9 @@ export function TeamStatusBar({
             hapticTap();
             onOpenWarehouse();
           }}
-          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf px-3 text-xs font-bold text-fg transition active:bg-sf2"
+          className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf px-2.5 text-xs font-bold text-fg transition active:bg-sf2"
         >
-          <Package className="h-4 w-4 shrink-0 text-ac" />
+          <Package className="h-3.5 w-3.5 shrink-0 text-ac" />
           <span>Склад ({inventoryCount})</span>
           {template.features.warehouseDecay && inventoryCount > 0 && (
             <span
@@ -289,15 +314,16 @@ export function TeamStatusBar({
             />
           )}
         </button>
+
         <button
           type="button"
           onClick={() => {
             hapticTap();
             onOpenRules();
           }}
-          className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf px-3 text-xs font-bold text-fg transition active:bg-sf2"
+          className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-ln bg-sf px-2.5 text-xs font-bold text-fg transition active:bg-sf2"
         >
-          <BookOpen className="h-4 w-4 shrink-0 text-ac" />
+          <BookOpen className="h-3.5 w-3.5 shrink-0 text-ac" />
           <span>Правила</span>
         </button>
       </div>

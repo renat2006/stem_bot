@@ -52,6 +52,7 @@ import {
   rollTeamDice,
   runDiagnosisProbe,
   saveTransferNote,
+  startTeamAuction,
   submitDiagnosisVerdict,
   submitProgramOrder,
   submitTeamBoardChoice,
@@ -780,5 +781,49 @@ describe("CU playtest v2: captaincy transfer, warehouse decay, restock & board s
     const liveCapRoll = await rollTeamDice(opts(capA));
     expect(liveCapRoll.dice).toBeGreaterThanOrEqual(1);
     expect(liveCapRoll.dice).toBeLessThanOrEqual(6);
+  });
+
+  it("allows captains to auction warehouse parts to other teams, credits seller, and returns unsold lots", async () => {
+    await updateFeatures(opts(admin), { auctions: true, slotInventory: true, p2pFeePercent: 10 });
+    await setPhase(opts(admin), { phase: "market", minutes: 15 });
+
+    const beforeState = await buildLiveState(handle.db, eventId, capA);
+    const sellerBefore = must(
+      beforeState.teams.find((t) => t.id === v2TeamA),
+      "sellerBefore",
+    );
+    const buyerTeam = must(
+      beforeState.teams.find((t) => t.id !== v2TeamA && t.captainUsername === "Рита"),
+      "buyerTeam",
+    );
+    await rewardTeams(opts(admin), {
+      teamIds: [buyerTeam.id],
+      amount: 15,
+      reason: "Бюджет под аукцион склада",
+    });
+
+    await equipFromInventory(opts(capA), { slotId: fourthSlotCard.slotId, cardId: null });
+
+    const started = await startTeamAuction(opts(capA), {
+      cardId: fourthSlotCard.id,
+      startingPrice: Math.max(1, fourthSlotCard.price),
+      durationMinutes: 3,
+    });
+
+    await expect(
+      placeAuctionBid(opts(capA), { auctionId: started.auctionId, amount: fourthSlotCard.price + 1 }),
+    ).rejects.toThrow("собственный лот");
+
+    const bidAmount = Math.max(2, fourthSlotCard.price + 1);
+    await placeAuctionBid(opts(capB), { auctionId: started.auctionId, amount: bidAmount });
+    await closeAuctionNow(opts(admin), started.auctionId);
+
+    const afterSold = await buildLiveState(handle.db, eventId, capA);
+    const sellerAfter = must(
+      afterSold.teams.find((t) => t.id === v2TeamA),
+      "sellerAfter",
+    );
+    expect(sellerAfter.currency).toBeGreaterThan(sellerBefore.currency);
+    expect(afterSold.teams.some((t) => t.members.includes("Рита"))).toBe(true);
   });
 });

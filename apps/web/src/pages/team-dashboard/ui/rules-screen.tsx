@@ -3,9 +3,17 @@ import { useState } from "react";
 import type { RulesSection } from "../lib/rules-sections.js";
 import { RulesRows } from "./rules-rows.js";
 
-export function RulesScreen({ sections, rulesNote }: { sections: RulesSection[]; rulesNote: string }) {
+export function RulesScreen({
+  sections,
+  rulesNote,
+  defaultOpen = true,
+}: {
+  sections: RulesSection[];
+  rulesNote: string;
+  defaultOpen?: boolean;
+}) {
   const [query, setQuery] = useState("");
-  const [openKey, setOpenKey] = useState<string | null>(sections[0]?.key ?? null);
+  const [openKey, setOpenKey] = useState<string | null>(defaultOpen ? (sections[0]?.key ?? null) : null);
   const q = query.trim().toLowerCase();
   const visible = sections.filter(
     (sec) =>

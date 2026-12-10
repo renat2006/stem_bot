@@ -61,7 +61,7 @@ export function ImageField({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
-          className="studio-field py-2 text-sm"
+          className="studio-field py-1.5 text-xs text-mu file:mr-2.5 file:rounded-lg file:border-0 file:bg-ac/15 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-ac"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = "";

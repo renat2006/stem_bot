@@ -124,6 +124,8 @@ async function renderPlayerHome(userId: number, webAppUrl: string, startPayload?
     }
     if (marketOpen) {
       lines.push("Рынок открыт — можно докупить детали прямо сейчас.");
+    } else if (state.gameState.currentPhase === "turn" && template.features.digitalBoardMode) {
+      lines.push("Фаза хода: капитан может бросить 3D-кубик прямо в мини-приложении.");
     }
   } else if (inviteCode) {
     lines.push(
@@ -182,9 +184,14 @@ async function renderPlayerFaq(webAppUrl: string) {
     `• <b>${escapeHtml(lexicon.currencyLabel)}</b>: начисляются ведущим за работу на занятии.`,
     `• <b>Сборка («${escapeHtml(lexicon.objectName)}»)</b>: улучшайте характеристики перед ходом по полю.`,
     `• <b>${escapeHtml(template.trackName)}</b>: цель — дойти до финиша (${template.trackMax}).`,
-    f.slotInventory ? "• <b>Склад команды</b>: снятые детали сохраняются и переставляются бесплатно." : "",
+    f.slotInventory
+      ? `• <b>Склад команды</b>: снятые детали сохраняются бесплатно${f.warehouseDecay ? ` (без установки теряют 1 ед. стата каждые ${f.warehouseDecayIntervalDays} дн.)` : ""}.`
+      : "",
     f.p2pMarket ? "• <b>Биржа команд</b>: лишние детали со склада можно продать другим командам." : "",
-    f.auctions ? "• <b>Аукцион</b>: редкие детали разыгрываются на открытых торгах." : "",
+    f.auctions ? "• <b>Аукцион</b>: лоты выставляет ведущий или капитаны команд со своего склада." : "",
+    f.digitalBoardMode
+      ? "• <b>Цифровое 3D-поле</b>: бросок кубика, Пит-стоп и Апгрейд проходят прямо в приложении."
+      : "",
   ].filter(Boolean);
 
   const keyboard = new InlineKeyboard()

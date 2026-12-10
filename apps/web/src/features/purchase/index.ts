@@ -14,6 +14,7 @@ export {
   rollTeamDice,
   runDiagnosisProbe,
   saveTransferNote,
+  startTeamAuction,
   submitDiagnosisVerdict,
   submitProgramOrder,
   submitTeamBoardChoice,

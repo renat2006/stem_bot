@@ -51,8 +51,9 @@ const FLAG_META: Array<{ key: BooleanFeatureKey; label: string; description: str
   },
   {
     key: "dynamicCellThresholds",
-    label: "Динамические пороги клеток поля",
-    description: "В начале каждого нового дня пороги испытаний плавно адаптируются к медианным статам команд",
+    label: "Динамические показатели клеток от положения и статов",
+    description:
+      "В начале каждого нового дня пороги испытаний и бонус Мастерской адаптируются к позиции на Спирали и медианным статам команд",
   },
   {
     key: "storyBriefings",
@@ -165,100 +166,107 @@ export function MechanicsTab({ snapshot, run }: { snapshot: GameSnapshot; run: R
               )}
             </div>
 
-            <div className="space-y-2.5">
-              <p className="text-xs font-bold text-fg">Пресеты раскладки поля (с симуляцией 1-го хода)</p>
-              {ROVER_FIELD_VARIANTS.map((variant) => {
-                const report = variantReports.find((r) => r.variantId === variant.id);
-                const isActive =
-                  template.boardVariantId === variant.id ||
-                  (!template.boardVariantId && variant.id === "more-workshop-early");
-                return (
-                  <div
-                    key={variant.id}
-                    className={`space-y-2 rounded-xl border p-3 ${
-                      isActive ? "border-ac bg-ac/8" : "border-ln bg-sf2/60"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-bold text-fg">{variant.title}</p>
-                        <p className="mt-0.5 text-xs text-mu">{variant.summary}</p>
-                      </div>
-                      <span className="rounded-md bg-sf px-2 py-0.5 font-mono text-[11px] text-mu">
-                        seed {variant.seed}
-                      </span>
-                    </div>
-
-                    {report && (
-                      <div className="flex flex-wrap gap-2 font-mono text-[11px] text-mu">
-                        <span className="rounded-md bg-sf px-2 py-0.5">
-                          Потеря детали д.1:{" "}
-                          <strong className={report.partLossRate === 0 ? "text-pos" : "text-warn"}>
-                            {report.partLossRate}%
-                          </strong>
-                        </span>
-                        <span className="rounded-md bg-sf px-2 py-0.5">
-                          Ср. бонус клетки: <strong className="text-fg">+{report.avgCellCurrency}</strong>
-                        </span>
-                        <span className="rounded-md bg-sf px-2 py-0.5">
-                          Пул Пит-стопа д.1:{" "}
-                          <strong className="text-fg">{report.pitstopDayOnePoolSize} карт</strong>
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="text-[11px] text-mu">1–6: {report?.earlyCells.join(", ")}</span>
-                      <button
-                        type="button"
-                        disabled={isActive}
-                        onClick={() => {
-                          setSeedInput(String(variant.seed));
-                          void run(() => selectBoardVariant({ variantId: variant.id }));
-                        }}
-                        className="min-h-[40px] shrink-0 rounded-xl bg-ac px-3.5 text-xs font-bold text-acfg disabled:bg-sf disabled:text-mu"
+            <details className="rounded-xl border border-ln bg-sf2 p-3">
+              <summary className="cursor-pointer text-xs font-bold text-fg">
+                Пресеты стартовых клеток (1–6) и генерация по сиду
+              </summary>
+              <div className="mt-3 space-y-3">
+                <div className="space-y-2.5">
+                  <p className="text-xs font-bold text-fg">Пресеты раскладки поля (с симуляцией 1-го хода)</p>
+                  {ROVER_FIELD_VARIANTS.map((variant) => {
+                    const report = variantReports.find((r) => r.variantId === variant.id);
+                    const isActive =
+                      template.boardVariantId === variant.id ||
+                      (!template.boardVariantId && variant.id === "more-workshop-early");
+                    return (
+                      <div
+                        key={variant.id}
+                        className={`space-y-2 rounded-xl border p-3 ${
+                          isActive ? "border-ac bg-ac/8" : "border-ln bg-sf/80"
+                        }`}
                       >
-                        {isActive ? "Активная раскладка" : "Применить раскладку поля"}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-fg">{variant.title}</p>
+                            <p className="mt-0.5 text-xs text-mu">{variant.summary}</p>
+                          </div>
+                          <span className="rounded-md bg-sf px-2 py-0.5 font-mono text-[11px] text-mu">
+                            seed {variant.seed}
+                          </span>
+                        </div>
 
-            <form
-              className="flex flex-wrap items-end gap-2 rounded-xl border border-ln bg-sf2 p-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const parsed = Number(seedInput.trim());
-                if (!Number.isFinite(parsed)) return;
-                void run(() => selectBoardVariant({ seed: Math.trunc(parsed) }));
-              }}
-            >
-              <label className="grid min-w-[180px] flex-1 gap-1 text-xs font-medium text-mu">
-                Сгенерировать стартовое поле по числовому сиду (без Болота в 1–6)
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  value={seedInput}
-                  onChange={(e) => setSeedInput(e.target.value)}
-                  className="h-11 rounded-lg border border-ln bg-sf px-3 font-mono text-sm text-fg"
-                />
-              </label>
-              <button
-                type="submit"
-                className="h-11 rounded-xl border border-ln bg-sf px-4 text-xs font-bold text-fg"
-              >
-                Сгенерировать по сиду
-              </button>
-            </form>
+                        {report && (
+                          <div className="flex flex-wrap gap-2 font-mono text-[11px] text-mu">
+                            <span className="rounded-md bg-sf px-2 py-0.5">
+                              Потеря детали д.1:{" "}
+                              <strong className={report.partLossRate === 0 ? "text-pos" : "text-warn"}>
+                                {report.partLossRate}%
+                              </strong>
+                            </span>
+                            <span className="rounded-md bg-sf px-2 py-0.5">
+                              Ср. бонус клетки: <strong className="text-fg">+{report.avgCellCurrency}</strong>
+                            </span>
+                            <span className="rounded-md bg-sf px-2 py-0.5">
+                              Пул Пит-стопа д.1:{" "}
+                              <strong className="text-fg">{report.pitstopDayOnePoolSize} карт</strong>
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-mu">1–6: {report?.earlyCells.join(", ")}</span>
+                          <button
+                            type="button"
+                            disabled={isActive}
+                            onClick={() => {
+                              setSeedInput(String(variant.seed));
+                              void run(() => selectBoardVariant({ variantId: variant.id }));
+                            }}
+                            className="min-h-[40px] shrink-0 rounded-xl bg-ac px-3.5 text-xs font-bold text-acfg disabled:bg-sf disabled:text-mu"
+                          >
+                            {isActive ? "Активная раскладка" : "Применить раскладку поля"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <form
+                  className="flex flex-wrap items-end gap-2 rounded-xl border border-ln bg-sf p-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const parsed = Number(seedInput.trim());
+                    if (!Number.isFinite(parsed)) return;
+                    void run(() => selectBoardVariant({ seed: Math.trunc(parsed) }));
+                  }}
+                >
+                  <label className="grid min-w-[180px] flex-1 gap-1 text-xs font-medium text-mu">
+                    Сгенерировать стартовое поле по числовому сиду (без Болота в 1–6)
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={seedInput}
+                      onChange={(e) => setSeedInput(e.target.value)}
+                      className="h-11 rounded-lg border border-ln bg-sf2 px-3 font-mono text-sm text-fg"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="h-11 rounded-xl border border-ln bg-sf2 px-4 text-xs font-bold text-fg"
+                  >
+                    Сгенерировать по сиду
+                  </button>
+                </form>
+              </div>
+            </details>
 
             <div className="space-y-2 rounded-xl border border-ln bg-sf2 p-3">
               <ToggleSwitch
                 checked={features.dynamicCellThresholds}
                 onChange={(checked) => void run(() => updateFeatures({ dynamicCellThresholds: checked }))}
-                label="Динамические показатели клеток от статов команд"
-                description="Фиксирует пороги Ускорения, Завала и Болота один раз при открытии нового дня по медиане характеристик зала."
+                label="Динамические показатели клеток от положения и статов команд"
+                description="Фиксирует пороги испытаний и бонус Мастерской один раз при открытии нового дня по позиции на Спирали и медиане статов зала."
               />
               {features.dynamicCellThresholds && gameState.dynamicThresholdNote && (
                 <p className="rounded-lg bg-sf px-3 py-2 text-xs font-semibold text-ac">

@@ -82,7 +82,11 @@ export function toTeam(
     monogram: row.monogram,
     joinCode: revealCode ? row.joinCode : "",
     captainUsername: revealCaptain ? (captain?.displayName ?? "") : "",
-    members: teamMembers.map((m) => m.displayName.trim().charAt(0).toUpperCase() || "•"),
+    members: teamMembers.map((m) =>
+      revealCaptain
+        ? m.displayName.trim() || "Участник"
+        : m.displayName.trim().charAt(0).toUpperCase() || "•",
+    ),
     currency: row.currency,
     heldCurrency: row.heldCurrency ?? 0,
     trackPosition: row.trackPosition,
@@ -158,6 +162,11 @@ export function shapeLiveState(graph: EventGraph, identity?: Identity): LiveStat
   const auctions: AuctionLot[] = graph.auctionRows.map((row) => ({
     id: row.id,
     cardId: row.cardId,
+    sellerTeamId: row.sellerTeamId ?? null,
+    sellerTeamName: row.sellerTeamId ? (teamNames.get(row.sellerTeamId) ?? "Команда") : null,
+    ...(row.statPenalties && Object.keys(row.statPenalties).length > 0
+      ? { statPenalties: row.statPenalties }
+      : {}),
     startingPrice: row.startingPrice,
     currentBid: row.currentBid,
     leaderTeamId: row.leaderTeamId,

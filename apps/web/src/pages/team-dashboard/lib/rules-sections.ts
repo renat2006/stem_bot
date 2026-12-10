@@ -141,11 +141,21 @@ export function buildRulesSections(
     sections.unshift({
       key: "board",
       title: "Клетки Квадрата событий (1–16)",
-      module: "ПОЛЕ",
-      rows: Array.from(grouped.entries()).map(([label, info]) => ({
-        label: `${label}${info.description ? ` — ${info.description}` : ""}`,
-        value: `кл. ${info.positions.join(", ")}`,
-      })),
+      module: features.digitalBoardMode ? "3D-ПОЛЕ" : "ПОЛЕ",
+      rows: [
+        ...(features.digitalBoardMode
+          ? [
+              {
+                label: "Ход выполняется в боте: капитан бросает 3D-кубик, а экран 16:9 показывает ход вживую",
+                value: "1–6",
+              },
+            ]
+          : []),
+        ...Array.from(grouped.entries()).map(([label, info]) => ({
+          label: `${label}${info.description ? ` — ${info.description}` : ""}`,
+          value: `кл. ${info.positions.join(", ")}`,
+        })),
+      ],
     });
   }
 
@@ -176,8 +186,13 @@ export function buildRulesSections(
       title: "Живые аукционы",
       module: "ТОРГИ",
       rows: [
-        { label: "Ведущий выставляет редкий лот на открытый торг по таймеру", value: "" },
+        {
+          label:
+            "Редкий лот на торги по таймеру может выставить ведущий или капитан команды со своего склада",
+          value: "",
+        },
         { label: "Сумма лучшей ставки временно резервируется; при перебитии сразу возвращается", value: "" },
+        { label: "Выигранный лот не расходует дневной лимит покупок обычного магазина", value: "Вне лимита" },
         { label: "Ставка на последних 15 секундах продлевает торг до 20 секунд", value: "Анти-снайпер" },
       ],
     });

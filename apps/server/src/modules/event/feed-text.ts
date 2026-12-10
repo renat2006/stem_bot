@@ -34,6 +34,10 @@ export function describeLedger(entry: LedgerLike, template: GameTemplate): strin
       return `Продажа на бирже «${card}»: +${amount} ${currency}`;
     case "auction-start":
       return `Открыт аукцион за «${card}» (старт ${String(d.startingPrice)} ${currency})`;
+    case "team-auction-start":
+      return `Команда «${String(d.sellerName ?? "")}» выставила на аукцион «${card}» (от ${String(d.startingPrice)} ${currency})`;
+    case "team-auction-sold":
+      return `Продано с аукциона «${card}»: +${amount} ${currency}`;
     case "auction-bid":
       return `Ставка ${String(d.amount)} ${currency} на «${card}»`;
     case "auction-won":

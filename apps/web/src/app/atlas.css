@@ -801,6 +801,11 @@
 @container (max-width: 355px) {
   .tabletop-ring {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .tabletop-cell {
+    min-height: 52px;
+    padding: 6px 7px;
   }
 }
 
@@ -1098,10 +1103,25 @@
 }
 
 @container (max-width: 375px) {
-  .slot-list,
   .sector-results,
   .atlas-route-picks {
     grid-template-columns: 1fr;
+  }
+  .slot-list {
+    gap: 6px;
+  }
+  .slot-list button {
+    min-height: 48px;
+    padding: 7px 9px;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  .slot-list button small {
+    font-size: 11px;
+  }
+  .slot-list .part-sticker {
+    width: 28px;
+    height: 28px;
   }
 }
 

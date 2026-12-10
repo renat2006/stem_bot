@@ -56,6 +56,7 @@ export function ShiftWizardSheet({
         slotInventory: true,
         showMarketBuyer: false,
         warehouseDecay: false,
+        warehouseDecayIntervalDays: 2,
         dynamicCellThresholds: false,
         storyBriefings: true,
         dayEvents: true,
@@ -336,8 +337,35 @@ export function ShiftWizardSheet({
             <ToggleSwitch
               checked={Boolean(flags.warehouseDecay)}
               onChange={(v) => setFlags({ ...flags, warehouseDecay: v })}
-              label="Старение деталей на складе"
-              description="Детали без установки постепенно теряют характеристики"
+              label="Старение деталей на складе («протухание»)"
+              description="Детали без установки постепенно теряют характеристики — стимулирует торговлю на бирже и аукционе"
+            />
+            {flags.warehouseDecay && (
+              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-ln bg-sf2 p-2.5 text-xs">
+                <span className="mr-1 font-semibold text-mu">Ухудшение:</span>
+                {([1, 2, 3, 4] as const).map((days) => {
+                  const active = (flags.warehouseDecayIntervalDays ?? 2) === days;
+                  return (
+                    <button
+                      key={days}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setFlags({ ...flags, warehouseDecayIntervalDays: days })}
+                      className={`min-h-[38px] rounded-lg border px-2.5 font-bold ${
+                        active ? "border-ac bg-ac text-acfg" : "border-ln bg-sf text-fg"
+                      }`}
+                    >
+                      {days === 1 ? "Каждый день" : `Каждые ${days} дн.`}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <ToggleSwitch
+              checked={Boolean(flags.dynamicCellThresholds)}
+              onChange={(v) => setFlags({ ...flags, dynamicCellThresholds: v })}
+              label="Динамические показатели клеток от положения и статов"
+              description="Адаптирует пороги испытаний и бонус Мастерской к позиции команд на Спирали и медиане статов"
             />
             <ToggleSwitch
               checked={flags.auctions}

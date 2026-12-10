@@ -299,19 +299,29 @@ export function TeamDashboardPage({
             )}
 
             <div className="space-y-1.5 pt-1">
-              {rankedTeams.map((t, idx) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between rounded-lg bg-sf px-3 py-2 text-xs font-bold text-fg"
-                >
-                  <span>
-                    #{idx + 1} {t.name}
-                  </span>
-                  <span className="tabular-nums text-ac">
-                    {t.trackPosition}/{template.trackMax}
-                  </span>
-                </div>
-              ))}
+              {rankedTeams.map((t, idx) => {
+                const names = t.members.filter((n) => n && n.length > 1);
+                return (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-sf px-3 py-2 text-xs text-fg"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <strong className="block truncate font-bold">
+                        #{idx + 1} {t.name}
+                      </strong>
+                      {names.length > 0 && (
+                        <span className="block truncate text-[11px] font-medium text-mu">
+                          {names.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-bold tabular-nums text-ac">
+                      {t.trackPosition}/{template.trackMax}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -320,7 +330,7 @@ export function TeamDashboardPage({
               <h2 className="atlas-h2">Последние ходы</h2>
               {snapshot.feed
                 .filter((entry) => entry.kind === "step")
-                .slice(0, 8)
+                .slice(0, 5)
                 .map((entry) => (
                   <p className="text-sm text-mu" key={entry.id}>
                     {snapshot.teams.find((t) => t.id === entry.teamId)?.name} · {entry.text}
@@ -328,7 +338,7 @@ export function TeamDashboardPage({
                 ))}
             </section>
           )}
-          <RulesScreen sections={sections} rulesNote={gameState.rulesUpdatedNote} />
+          <RulesScreen sections={sections} rulesNote={gameState.rulesUpdatedNote} defaultOpen={false} />
         </div>
       )}
 
@@ -371,11 +381,23 @@ export function TeamDashboardPage({
       />
 
       <BottomSheet open={rulesOpen} onClose={() => setRulesOpen(false)} title="Правила игры и клеток">
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           <RulesScreen sections={sections} rulesNote={gameState.rulesUpdatedNote} />
-          <button type="button" onClick={() => setRulesOpen(false)} className="atlas-primary">
-            Назад
-          </button>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                setRulesOpen(false);
+                setOnboarded(false);
+              }}
+              className="atlas-quiet text-xs"
+            >
+              Пройти пробный ход и обучение
+            </button>
+            <button type="button" onClick={() => setRulesOpen(false)} className="atlas-primary">
+              Назад
+            </button>
+          </div>
         </div>
       </BottomSheet>
 

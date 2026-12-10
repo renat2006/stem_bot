@@ -214,7 +214,7 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
                         active ? "border-ac bg-ac text-acfg" : "border-ln bg-sf text-fg"
                       }`}
                     >
-                      Каждые {days} дн.
+                      {days === 1 ? "Каждый день" : `Каждые ${days} дн.`}
                     </button>
                   );
                 })}
@@ -249,7 +249,7 @@ export function CardsStudioTab({ snapshot, run }: { snapshot: GameSnapshot; run:
             <button
               type="button"
               onClick={() => openEditor()}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-ac px-3 text-xs font-semibold text-acfg"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-ac px-3.5 text-xs font-bold text-acfg"
             >
               <Plus className="h-3.5 w-3.5" />
               Новая

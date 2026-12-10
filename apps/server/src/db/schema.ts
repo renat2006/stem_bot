@@ -170,7 +170,9 @@ export const auctions = pgTable(
     eventId: text("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
+    sellerTeamId: text("seller_team_id"),
     cardId: text("card_id").notNull(),
+    statPenalties: jsonb("stat_penalties").$type<Record<string, number>>().notNull().default({}),
     startingPrice: integer("starting_price").notNull(),
     currentBid: integer("current_bid").notNull().default(0),
     leaderTeamId: text("leader_team_id"),

@@ -984,14 +984,35 @@ export function computeDynamicBoardCellsForDay(params: {
     medianByStat[stat.id] = vals[Math.floor(vals.length / 2)] ?? 0;
   }
 
+  const trackPositions = teams.map((t) => t.trackPosition).sort((a, b) => a - b);
+  const medianTrack = trackPositions[Math.floor(trackPositions.length / 2)] ?? 1;
+  const trackRatio = medianTrack / Math.max(1, template.trackMax);
+  const positionStage = trackRatio >= 0.6 ? 2 : trackRatio >= 0.3 ? 1 : 0;
+
   const seedJitter = (Math.abs(seed) + day * 31) % 2 === 1 ? 1 : 0;
   const thresholdNotes: string[] = [];
   const seenLabels = new Set<string>();
 
   const cells = baseCells.map((cell) => {
+    if (cell.type === "resource" && positionStage > 0) {
+      const nextReward = (cell.rewardCurrency || 5) + positionStage;
+      if (!seenLabels.has(cell.label)) {
+        seenLabels.add(cell.label);
+        thresholdNotes.push(`${cell.label} (+${nextReward} ${template.currencyName})`);
+      }
+      return {
+        ...cell,
+        rewardCurrency: nextReward,
+        description: `Получите +${nextReward} ${template.currencyName} (усилено по прогрессу гонки).`,
+      };
+    }
+
     if (!cell.statId || cell.minStat === undefined) return cell;
     const median = medianByStat[cell.statId] ?? 0;
-    const statBoost = Math.max(0, Math.min(3, Math.floor((median - 2) / 2) + (day >= 4 ? seedJitter : 0)));
+    const statBoost = Math.max(
+      0,
+      Math.min(3, Math.floor((median - 2) / 2) + (positionStage >= 2 ? 1 : 0) + (day >= 4 ? seedJitter : 0)),
+    );
     if (statBoost === 0) return cell;
 
     const nextMin = cell.minStat + statBoost;
@@ -1030,8 +1051,8 @@ export function computeDynamicBoardCellsForDay(params: {
     cells,
     summary:
       thresholdNotes.length > 0
-        ? `День ${day} · пороги по статам зала: ${thresholdNotes.join(", ")}`
-        : `День ${day}: базовые пороги клеток`,
+        ? `День ${day} · Спираль ${medianTrack}/${template.trackMax} и статы зала: ${thresholdNotes.join(", ")}`
+        : `День ${day} (Спираль ${medianTrack}/${template.trackMax}): базовые пороги клеток`,
   };
 }
 

@@ -11,7 +11,7 @@ import {
   TeamRoundStateSchema,
   usesPhysicalBoard,
 } from "@stem/shared";
-import { Download, Flag, Package, ShoppingBag, Store, Zap } from "lucide-react";
+import { Download, Flag, ShoppingBag, Store } from "lucide-react";
 import { useRef, useState } from "react";
 import { AssemblyStage, PackIllustration, PartSticker } from "../../../entities/assembly/index.js";
 import type { GameSnapshot, TeamWithStats } from "../../../entities/game/index.js";
@@ -48,7 +48,6 @@ export function HomeScreen({
   isCaptain,
   run,
   onOpenMarket,
-  onOpenWarehouse,
   onOpenSellModal,
   onOpenLore,
   onOpenTrack,
@@ -256,39 +255,21 @@ export function HomeScreen({
           </button>
         </section>
       ) : (
-        <section className="space-y-4" aria-label="Ангар сборки">
-          <div className="space-y-1">
-            <span className="text-xs font-bold text-ac">Ангар сборки · {lexicon.objectName}</span>
-            <h1 className="atlas-h1">Сборка модели</h1>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-ln bg-sf p-2.5">
-              <span className="flex items-center gap-1 text-[11px] font-bold text-mu">
-                <Zap className="h-3 w-3 text-ac" />
-                Бюджет
-              </span>
-              <strong className="mt-0.5 block text-base font-extrabold tabular-nums text-fg">
-                {team.currency} {lexicon.currencyUnit}
-              </strong>
+        <section className="space-y-3" aria-label="Ангар сборки">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <span className="text-xs font-bold text-ac">Ангар сборки · {lexicon.objectName}</span>
+              <h1 className="atlas-h1">Сборка модели</h1>
             </div>
-            <div className="rounded-xl border border-ln bg-sf p-2.5">
-              <span className="text-[11px] font-bold text-mu">Шаг хода</span>
-              <strong className="mt-0.5 block text-base font-extrabold tabular-nums text-fg">
-                +{team.computedStats.step.total}
-              </strong>
-            </div>
-            <div className="rounded-xl border border-ln bg-sf p-2.5">
-              <span className="flex items-center gap-1 text-[11px] font-bold text-mu">
-                <Flag className="h-3 w-3 text-ac" />
-                Маршрут
-              </span>
-              <strong className="mt-0.5 block text-base font-extrabold tabular-nums text-fg">
+            <div className="flex items-center gap-2 rounded-xl border border-ln bg-sf px-2.5 py-1.5 text-xs">
+              <Flag className="h-3.5 w-3.5 text-ac" />
+              <span className="font-semibold text-mu">{template.trackName}:</span>
+              <strong className="font-mono font-extrabold tabular-nums text-fg">
                 {team.trackPosition}/{template.trackMax}
               </strong>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sf2">
-                <div className="h-full rounded-full bg-ac" style={{ width: `${trackPct}%` }} />
-              </div>
+              <span className="h-1.5 w-10 overflow-hidden rounded-full bg-sf2">
+                <span className="block h-full rounded-full bg-ac" style={{ width: `${trackPct}%` }} />
+              </span>
             </div>
           </div>
 
@@ -345,26 +326,15 @@ export function HomeScreen({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                hapticTap();
-                onOpenWarehouse();
-              }}
-              className="atlas-quiet flex-1"
-            >
-              <Package className="h-4 w-4 text-ac" />
-              <span>Склад ({inventoryCards.length})</span>
-            </button>
+          <div className="flex justify-end">
             <button
               type="button"
               disabled={exporting}
               onClick={handleExportPassport}
-              className="atlas-quiet flex-1"
+              className="atlas-quiet text-xs"
             >
-              <Download className="h-4 w-4 text-ac" />
-              <span>{exporting ? "Сохраняем…" : "Паспорт PNG"}</span>
+              <Download className="h-3.5 w-3.5 text-ac" />
+              <span>{exporting ? "Сохраняем…" : "Сохранить паспорт сборки (PNG)"}</span>
             </button>
           </div>
         </section>

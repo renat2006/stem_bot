@@ -126,24 +126,16 @@ export function Shop({
   const showModeTabs = hasP2P || hasAuctions;
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[20px] leading-tight font-semibold text-fg">Торговая площадка</h2>
-          <p className="mt-0.5 text-xs text-mu">
-            День {currentDay} из {template.totalDays} · {isOpen ? "торги открыты" : "ожидание окна"}
-          </p>
-        </div>
-        <div className="flex flex-col items-end">
-          <span className="flex items-center gap-1.5 font-mono text-2xl leading-none font-semibold text-fg">
-            {availableCurrency}
-            <Coin size={16} />
+    <div className="space-y-2.5">
+      {team.heldCurrency > 0 && (
+        <div className="flex items-center justify-between rounded-xl border border-warn/40 bg-warn/10 px-3 py-1.5 text-xs">
+          <span className="font-medium text-fg">Зарезервировано в ставке на аукционе</span>
+          <span className="inline-flex items-center gap-1 font-mono font-bold text-warn tabular-nums">
+            {team.heldCurrency}
+            <Coin size={12} />
           </span>
-          {team.heldCurrency > 0 && (
-            <span className="mt-1 font-mono text-[11px] text-warn">в ставке: {team.heldCurrency}</span>
-          )}
         </div>
-      </div>
+      )}
 
       {showModeTabs && (
         <div className="flex gap-1 rounded-xl bg-sf2 p-1">
@@ -209,6 +201,7 @@ export function Shop({
           auctions={auctions}
           team={team}
           template={template}
+          isOpen={isOpen}
           clockOffsetMs={clockOffsetMs}
           isCaptain={role === "captain"}
           run={run}
@@ -307,12 +300,9 @@ export function Shop({
                     }`}
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-mono text-[10px] uppercase text-mu">
-                          {slotLabel.get(card.slotId) ?? card.slotId}
-                        </span>
-                        <RarityBadge rarity={card.rarity} compact />
-                      </div>
+                      <span className="block truncate font-mono text-[10.5px] font-semibold uppercase text-mu">
+                        {slotLabel.get(card.slotId) ?? card.slotId}
+                      </span>
 
                       <div className="flex items-center justify-center rounded-xl bg-sf2/70 py-2">
                         <PartSticker card={card} template={template} thumbnail />
@@ -344,9 +334,9 @@ export function Shop({
                     </div>
 
                     <div className="space-y-1 border-t border-dashed border-ln pt-2">
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
                         <span
-                          className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                          className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${
                             equipped
                               ? "bg-ac/15 text-ac"
                               : soldOut
@@ -354,8 +344,9 @@ export function Shop({
                                 : "bg-pos/15 text-pos"
                           }`}
                         >
-                          {equipped ? "Установлено" : soldOut ? "Продано" : `В наличии · ${left}`}
+                          {equipped ? "В сборке" : soldOut ? "Продано" : `Есть · ${left}`}
                         </span>
+                        <RarityBadge rarity={card.rarity} compact />
                       </div>
                       {soldOut && buyerName && (
                         <p className="truncate text-[11px] font-medium text-mu">Купила «{buyerName}»</p>

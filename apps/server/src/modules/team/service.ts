@@ -664,6 +664,9 @@ export function placeAuctionBid(options: MutationOptions, input: { auctionId: st
       .from(auctions)
       .where(and(eq(auctions.id, input.auctionId), eq(auctions.eventId, ctx.event.id)));
     if (!lot) throw new DomainError("Лот аукциона не найден", 404);
+    if (lot.sellerTeamId === team.id) {
+      throw new DomainError("Нельзя делать ставку на собственный лот команды", 400);
+    }
 
     const check = evaluateAuctionBid({
       auction: {
@@ -1086,5 +1089,125 @@ export function submitTeamBoardChoice(options: MutationOptions, choice: DigitalB
     }
     const { team } = await requireCaptain(ctx.tx, ctx.event.id, ctx.actor);
     return resolveDigitalBoardChoice(ctx, team.id, choice);
+  });
+}
+
+export function startTeamAuction(
+  options: MutationOptions,
+  input: {
+    cardId: string;
+    startingPrice: number;
+    durationMinutes?: number;
+    fromEquippedSlot?: string;
+  },
+) {
+  return mutateEvent(options, async (ctx) => {
+    requireOpenMarket(ctx);
+    const template = parseTemplate(ctx.event.template);
+    if (!template.features.auctions) {
+      throw new DomainError("Аукционы между командами сейчас отключены", 403);
+    }
+    const { team } = await requireCaptain(ctx.tx, ctx.event.id, ctx.actor);
+    const card = template.cards.find((c) => c.id === input.cardId);
+    if (!card) throw new DomainError("Деталь не найдена", 404);
+
+    const priceCheck = validateP2PPrice(card, input.startingPrice, template.features, template.currencyName);
+    if (!priceCheck.ok) {
+      throw new DomainError(priceCheck.reason ?? "Недопустимая стартовая цена", 400);
+    }
+
+    const openFromTeam = await ctx.tx
+      .select({ id: auctions.id })
+      .from(auctions)
+      .where(
+        and(
+          eq(auctions.eventId, ctx.event.id),
+          eq(auctions.sellerTeamId, team.id),
+          eq(auctions.status, "open"),
+        ),
+      );
+    if (openFromTeam.length >= 2) {
+      throw new DomainError("Одновременно команда может вести не более 2 открытых аукционов", 409);
+    }
+
+    let nextInventory = team.inventory;
+    let nextEquipped = team.equipped;
+    const prevRound = TeamRoundStateSchema.parse(team.roundState ?? {});
+    let nextWarehouseItems = syncWarehouseItems(
+      team.inventory,
+      prevRound.warehouseItems,
+      ctx.event.currentDay,
+    );
+    const nextEquippedPenalties = { ...prevRound.equippedCardPenalties };
+    let auctionPenalties: Record<string, number> = {};
+
+    const fromInv = removeOnce(team.inventory, card.id);
+    if (fromInv.removed) {
+      nextInventory = fromInv.next;
+      const popped = popWarehouseItem(nextWarehouseItems, card.id);
+      nextWarehouseItems = popped.nextItems;
+      auctionPenalties = popped.popped?.statPenalties ?? {};
+    } else if (input.fromEquippedSlot && team.equipped[input.fromEquippedSlot] === card.id) {
+      nextEquipped = { ...team.equipped, [input.fromEquippedSlot]: null };
+      auctionPenalties = nextEquippedPenalties[input.fromEquippedSlot] ?? {};
+      delete nextEquippedPenalties[input.fromEquippedSlot];
+    } else if (team.equipped[card.slotId] === card.id) {
+      nextEquipped = { ...team.equipped, [card.slotId]: null };
+      auctionPenalties = nextEquippedPenalties[card.slotId] ?? {};
+      delete nextEquippedPenalties[card.slotId];
+    } else {
+      throw new DomainError("Этой детали нет на складе или в сборке команды", 404);
+    }
+
+    const duration = Math.min(15, Math.max(1, input.durationMinutes ?? 3));
+    const endsAt = new Date(Date.now() + duration * 60_000);
+    const auctionId = `auc-${randomUUID()}`;
+
+    await ctx.tx
+      .update(teams)
+      .set({
+        equipped: nextEquipped,
+        inventory: nextInventory,
+        roundState: {
+          ...prevRound,
+          warehouseItems: nextWarehouseItems,
+          equippedCardPenalties: nextEquippedPenalties,
+        },
+      })
+      .where(eq(teams.id, team.id));
+
+    await ctx.tx.insert(auctions).values({
+      id: auctionId,
+      eventId: ctx.event.id,
+      sellerTeamId: team.id,
+      cardId: card.id,
+      statPenalties: auctionPenalties,
+      startingPrice: input.startingPrice,
+      currentBid: 0,
+      leaderTeamId: null,
+      bidCount: 0,
+      endsAt,
+      status: "open",
+    });
+
+    ctx.log({
+      teamId: team.id,
+      kind: "team-auction-start",
+      data: {
+        auctionId,
+        cardId: card.id,
+        startingPrice: input.startingPrice,
+        sellerName: team.name,
+      },
+    });
+    ctx.alert({
+      target: "all-teams",
+      text: `Команда «${team.name}» выставила на аукцион деталь «${card.name}» · старт от ${input.startingPrice} ${template.currencyName} (${duration} мин).`,
+      silent: true,
+      ctaLabel: "К аукциону",
+      ctaPath: "/?tab=market",
+    });
+
+    return { auctionId };
   });
 }

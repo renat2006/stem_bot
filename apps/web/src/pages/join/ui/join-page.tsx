@@ -28,8 +28,8 @@ export function JoinPage({
         <span className="story-btn" aria-hidden="true">
           <Mark kind="team" />
         </span>
-        <span>Полевой атлас · {template.title}</span>
-        <div className="header-actions">
+        <span className="min-w-0 flex-1 truncate text-sm font-bold text-fg">{template.title}</span>
+        <div className="header-actions shrink-0">
           {template.features.offClassPlayground !== false && onOpenPlayground && (
             <button
               type="button"
@@ -38,7 +38,7 @@ export function JoinPage({
               className="atlas-icon-btn"
             >
               <Mark kind="practice" />
-              <span>Тренировка</span>
+              <span className="hidden sm:inline">Тренировка</span>
             </button>
           )}
           {onOpenSettings && (
@@ -54,12 +54,12 @@ export function JoinPage({
         </div>
       </header>
 
-      <div className="overflow-hidden rounded-lg bg-sf2">
+      <div className="overflow-hidden rounded-xl bg-sf2">
         <PackIllustration
           template={template}
           kind="hero"
           label={lexicon.objectName}
-          className="h-48 w-full object-cover"
+          className="h-36 w-full object-cover sm:h-44"
         />
       </div>
 

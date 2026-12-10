@@ -408,6 +408,9 @@ export const P2PListingSchema = z.object({
 export const AuctionLotSchema = z.object({
   id: z.string(),
   cardId: z.string(),
+  sellerTeamId: z.string().nullable().optional(),
+  sellerTeamName: z.string().nullable().optional(),
+  statPenalties: z.record(z.string(), z.number().int().nonnegative()).optional(),
   startingPrice: z.number().int().positive(),
   currentBid: z.number().int().nonnegative(),
   leaderTeamId: z.string().nullable(),

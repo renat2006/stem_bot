@@ -139,9 +139,12 @@ test("CU Playtest v2: плашка команды и статов, 1 экз. н�
   await statusBar.getByRole("button", { name: /Склад \(1\)/ }).click();
   await expect(capPage.getByText(/Включено старение деталей на складе/)).toBeVisible();
   await expect(capPage.getByText(/Через 2 дн\. без дела:/)).toBeVisible();
+  await expect(capPage.getByRole("button", { name: "На аукцион" })).toBeVisible();
   await capPage.waitForTimeout(300);
   await capPage.screenshot({ path: `${ARTIFACT_DIR}/cu_v2_warehouse_320_decay.png` });
-  await capPage.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await capPage.getByRole("button", { name: "На аукцион" }).click();
+  await capPage.getByRole("button", { name: /Открыть аукцион от/ }).click();
+  await expect(teamBPage.getByRole("button", { name: /Аукцион/ })).toContainText("1");
 
   const memBar = memPage.getByRole("region", {
     name: "Плашка команды и текущих характеристик",

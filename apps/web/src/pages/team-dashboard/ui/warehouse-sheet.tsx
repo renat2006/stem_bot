@@ -9,11 +9,12 @@ import {
   validateP2PPrice,
   type WarehouseItemMeta,
 } from "@stem/shared";
-import { Clock } from "lucide-react";
+import { Clock, Gavel } from "lucide-react";
+import { useState } from "react";
 import { PartSticker } from "../../../entities/assembly/index.js";
 import { StatDeltaList } from "../../../entities/card/index.js";
 import type { TeamWithStats } from "../../../entities/game/index.js";
-import { createP2PListing, equipFromInventory } from "../../../features/purchase/index.js";
+import { createP2PListing, equipFromInventory, startTeamAuction } from "../../../features/purchase/index.js";
 import { type RunAction, useTelegram } from "../../../shared/lib/index.js";
 import { BottomSheet, Coin } from "../../../shared/ui/index.js";
 
@@ -56,6 +57,7 @@ export function WarehouseSheet({
   run,
 }: WarehouseSheetProps) {
   const { hapticTap } = useTelegram();
+  const [sellMode, setSellMode] = useState<"p2p" | "auction">("p2p");
   const cardById = new Map(template.cards.map((c) => [c.id, c]));
   const roundState = TeamRoundStateSchema.parse(team.roundState ?? {});
   const syncedMeta = syncWarehouseItems(
@@ -98,9 +100,9 @@ export function WarehouseSheet({
                       {template.features.warehouseDecayIntervalDays} дн.)
                     </p>
                     <p className="leading-relaxed text-mu">
-                      Детали, которые лежат без дела на складе, теряют по 1 ед. положительной характеристики
-                      каждые {template.features.warehouseDecayIntervalDays} дн. Ставьте их в сборку или
-                      продавайте на бирже команд.
+                      Детали без установки теряют по 1 ед. характеристики каждые{" "}
+                      {template.features.warehouseDecayIntervalDays} дн. Ставьте их в сборку или выставляйте
+                      на биржу и аукцион команд.
                     </p>
                   </div>
                 </div>
@@ -109,7 +111,7 @@ export function WarehouseSheet({
               {entries.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-ln bg-sf p-4 text-sm text-mu">
                   Склад пуст. Снятые или заменённые детали ровера сохраняются здесь бесплатно — их можно в
-                  любой момент переставить в сборку или выставить на биржу.
+                  любой момент переставить в сборку, продать на бирже или разыграть на аукционе команд.
                 </p>
               ) : (
                 entries.map(({ key, card, meta }) => {
@@ -155,7 +157,7 @@ export function WarehouseSheet({
                       )}
 
                       {isCaptain ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
                             onClick={() => {
@@ -164,7 +166,7 @@ export function WarehouseSheet({
                                 if (ok) onToast(`«${card.name}» установлена в сборку`);
                               });
                             }}
-                            className="min-h-[44px] flex-1 rounded-xl bg-ac px-3 text-xs font-bold text-acfg"
+                            className="min-h-[42px] flex-1 rounded-xl bg-ac px-3 text-xs font-bold text-acfg"
                           >
                             Поставить в сборку
                           </button>
@@ -173,18 +175,34 @@ export function WarehouseSheet({
                               type="button"
                               disabled={!marketOpen}
                               onClick={() => {
+                                setSellMode("p2p");
                                 onClose();
                                 onOpenSellModal(card);
                               }}
-                              className="min-h-[44px] flex-1 rounded-xl border border-ln bg-sf2 px-3 text-xs font-bold text-fg disabled:opacity-45"
+                              className="min-h-[42px] rounded-xl border border-ln bg-sf2 px-3 text-xs font-bold text-fg disabled:opacity-45"
                             >
-                              {marketOpen ? "На биржу" : "Биржа (в окно рынка)"}
+                              На биржу
+                            </button>
+                          )}
+                          {template.features.auctions && (
+                            <button
+                              type="button"
+                              disabled={!marketOpen}
+                              onClick={() => {
+                                setSellMode("auction");
+                                onClose();
+                                onOpenSellModal(card);
+                              }}
+                              className="inline-flex min-h-[42px] items-center gap-1 rounded-xl border border-ln bg-sf2 px-3 text-xs font-bold text-fg disabled:opacity-45"
+                            >
+                              <Gavel className="h-3.5 w-3.5 text-warn" />
+                              <span>На аукцион</span>
                             </button>
                           )}
                         </div>
                       ) : (
                         <p className="text-[11px] text-mu">
-                          Устанавливать детали со склада и выставлять на биржу может капитан команды.
+                          Устанавливать детали со склада и выставлять на торги может капитан команды.
                         </p>
                       )}
                     </div>
@@ -199,14 +217,39 @@ export function WarehouseSheet({
       <BottomSheet
         open={Boolean(sellTarget && priceCheck)}
         onClose={onCloseSellModal}
-        title="Выставить деталь на биржу"
+        title={sellMode === "auction" ? "Выставить деталь на аукцион" : "Выставить деталь на биржу"}
       >
         {sellTarget && priceCheck && (
           <div className="space-y-4">
+            {template.features.p2pMarket && template.features.auctions && (
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-sf2 p-1">
+                <button
+                  type="button"
+                  onClick={() => setSellMode("p2p")}
+                  className={`min-h-[38px] rounded-lg text-xs font-bold ${
+                    sellMode === "p2p" ? "bg-sf text-fg shadow-xs" : "text-mu"
+                  }`}
+                >
+                  Фиксированная цена
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSellMode("auction")}
+                  className={`min-h-[38px] rounded-lg text-xs font-bold ${
+                    sellMode === "auction" ? "bg-sf text-fg shadow-xs" : "text-mu"
+                  }`}
+                >
+                  Живой аукцион (3 мин)
+                </button>
+              </div>
+            )}
+
             <div>
               <h3 className="atlas-h2">{sellTarget.card.name}</h3>
               <p className="mt-1 text-xs text-mu">
-                Ценовой коридор: от {priceCheck.minPrice} до {priceCheck.maxPrice} {template.currencyName}.
+                {sellMode === "auction"
+                  ? `Стартовая ставка: от ${priceCheck.minPrice} до ${priceCheck.maxPrice} ${template.currencyName}. Победившая ставка поступит на баланс вашей команды.`
+                  : `Ценовой коридор: от ${priceCheck.minPrice} до ${priceCheck.maxPrice} ${template.currencyName}.`}
               </p>
             </div>
 
@@ -227,7 +270,9 @@ export function WarehouseSheet({
                   <Coin size={20} />
                 </span>
                 <span className="mt-1 text-xs text-mu">
-                  к зачислению {priceCheck.sellerReceives} {template.currencyName}
+                  {sellMode === "auction"
+                    ? "стартовая ставка (если ставок нет — деталь вернётся на склад)"
+                    : `к зачислению ${priceCheck.sellerReceives} ${template.currencyName}`}
                 </span>
               </div>
               <button
@@ -246,19 +291,36 @@ export function WarehouseSheet({
               type="button"
               disabled={!priceCheck.ok}
               onClick={() => {
-                const payload = {
-                  cardId: sellTarget.card.id,
-                  price: sellPrice,
-                  fromEquippedSlot: sellTarget.fromEquippedSlot,
-                };
+                const target = sellTarget;
                 onCloseSellModal();
-                void run(() => createP2PListing(payload)).then((ok) => {
-                  if (ok) onToast("Лот опубликован на бирже команд");
-                });
+                if (sellMode === "auction") {
+                  void run(() =>
+                    startTeamAuction({
+                      cardId: target.card.id,
+                      startingPrice: sellPrice,
+                      durationMinutes: 3,
+                      fromEquippedSlot: target.fromEquippedSlot,
+                    }),
+                  ).then((ok) => {
+                    if (ok) onToast("Аукцион команды открыт на 3 минуты");
+                  });
+                } else {
+                  void run(() =>
+                    createP2PListing({
+                      cardId: target.card.id,
+                      price: sellPrice,
+                      fromEquippedSlot: target.fromEquippedSlot,
+                    }),
+                  ).then((ok) => {
+                    if (ok) onToast("Лот опубликован на бирже команд");
+                  });
+                }
               }}
               className="atlas-primary"
             >
-              Выставить за {sellPrice} {template.currencyName}
+              {sellMode === "auction"
+                ? `Открыть аукцион от ${sellPrice} ${template.currencyName}`
+                : `Выставить за ${sellPrice} ${template.currencyName}`}
             </button>
           </div>
         )}

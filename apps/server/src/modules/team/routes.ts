@@ -20,6 +20,7 @@ import {
   rollTeamDice,
   runDiagnosisProbe,
   saveTransferNote,
+  startTeamAuction,
   submitDiagnosisVerdict,
   submitProgramOrder,
   submitTeamBoardChoice,
@@ -46,6 +47,12 @@ const EquipSwapInput = z.object({
 const P2PCreateInput = z.object({
   cardId: z.string().min(1).max(80),
   price: z.number().int().min(1).max(200),
+  fromEquippedSlot: z.string().min(1).max(40).optional(),
+});
+const TeamAuctionCreateInput = z.object({
+  cardId: z.string().min(1).max(80),
+  startingPrice: z.number().int().min(1).max(200),
+  durationMinutes: z.number().int().min(1).max(15).optional(),
   fromEquippedSlot: z.string().min(1).max(40).optional(),
 });
 const ListingIdInput = z.object({ listingId: z.string().min(1).max(80) });
@@ -117,6 +124,11 @@ export const teamRouter = new Hono<AppEnv>()
   .post("/p2p/buy", validateJson(ListingIdInput), async (c) => {
     const options = await mutationOptions(c);
     await buyP2PListing(options, c.req.valid("json").listingId);
+    return stateResponse(c, options.eventId);
+  })
+  .post("/auctions/start", validateJson(TeamAuctionCreateInput), async (c) => {
+    const options = await mutationOptions(c);
+    await startTeamAuction(options, c.req.valid("json"));
     return stateResponse(c, options.eventId);
   })
   .post("/auctions/:id/bid", validateJson(BidInput), async (c) => {

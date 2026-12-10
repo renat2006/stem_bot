@@ -43,6 +43,13 @@
       "when": 1796824315330,
       "tag": "0005_zippy_rattler",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796945677944,
+      "tag": "0006_charming_absorbing_man",
+      "breakpoints": true
     }
   ]
 }

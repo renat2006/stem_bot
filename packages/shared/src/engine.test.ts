@@ -737,14 +737,16 @@ describe("client tabletop board adaptation (16 event cells + 30-cell spiral)", (
     const dynamic = computeDynamicBoardCellsForDay({
       baseCells: ROVER_SPRINT_TEMPLATE.boardCells,
       teams: [
-        makeTeam({ statModifiers: { speed: 5, traction: 5, payload: 5 } }),
-        makeTeam({ statModifiers: { speed: 6, traction: 4, payload: 5 } }),
+        makeTeam({ trackPosition: 19, statModifiers: { speed: 5, traction: 5, payload: 5 } }),
+        makeTeam({ trackPosition: 21, statModifiers: { speed: 6, traction: 4, payload: 5 } }),
       ],
       template: ROVER_SPRINT_TEMPLATE,
       day: 3,
     });
     const boostAfter = dynamic.cells.find((c) => c.label === "Ускорение");
+    const workshopAfter = dynamic.cells.find((c) => c.label === "Мастерская");
     expect(boostAfter?.minStat).toBeGreaterThan(3);
+    expect(workshopAfter?.rewardCurrency).toBe(7);
   });
 
   it("computes wrap-around board ring paths and selects Swamp lost parts deterministically", () => {

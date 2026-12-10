@@ -23,6 +23,13 @@ export const buyP2PListing = (listingId: string) => postJson<LiveState>("/api/te
 export const placeAuctionBid = (auctionId: string, amount: number) =>
   postJson<LiveState>(`/api/team/auctions/${encodeURIComponent(auctionId)}/bid`, { amount });
 
+export const startTeamAuction = (input: {
+  cardId: string;
+  startingPrice: number;
+  durationMinutes?: number;
+  fromEquippedSlot?: string;
+}) => postJson<LiveState>("/api/team/auctions/start", input);
+
 export const submitProgramOrder = (leverIndex: number, value: string | boolean) =>
   postJson<LiveState>("/api/team/program/order", { leverIndex, value });
 

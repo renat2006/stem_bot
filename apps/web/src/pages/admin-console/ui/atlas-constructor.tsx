@@ -3,10 +3,12 @@ import {
   type DayScheduleItem,
   defaultPowerCircuit,
   type RoundEngineType,
+  resolveDayEngine,
   resolveDaySchedule,
   resolveLexicon,
   resolveMissionDay,
   type TemplateLexicon,
+  usesPhysicalBoard,
   validateParetoStrategies,
 } from "@stem/shared";
 import { Check, ChevronRight, Printer } from "lucide-react";
@@ -366,17 +368,26 @@ export function AtlasConstructor({
               <span>Печать QR</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                void run(() => startRoundEngine({ engine: "mission", durationSeconds: 120 })).then((ok) => {
-                  if (ok) onSwitchToLive();
-                });
-              }}
-              className="atlas-primary centered"
-            >
-              Начать миссию в текущей смене
-            </button>
+            {usesPhysicalBoard(
+              template,
+              snapshot.gameState.roundEngine ?? resolveDayEngine(template, snapshot.gameState.currentDay),
+            ) ? (
+              <button type="button" onClick={onSwitchToLive} className="atlas-primary centered">
+                Перейти к пульту урока
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  void run(() => startRoundEngine({ engine: "mission", durationSeconds: 120 })).then((ok) => {
+                    if (ok) onSwitchToLive();
+                  });
+                }}
+                className="atlas-primary centered"
+              >
+                Начать миссию в текущей смене
+              </button>
+            )}
           </div>
         </div>
       )}

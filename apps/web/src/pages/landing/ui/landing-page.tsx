@@ -8,7 +8,7 @@ import {
 import { Monitor, Play, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { AssemblyStage, PackIllustration, PartSticker } from "../../../entities/assembly/index.js";
-import { Mark } from "../../../shared/ui/index.js";
+import { CuBrandMark, CuFullLogo } from "../../../shared/ui/index.js";
 import "./landing.css";
 
 type WorldKey = "rovers" | "neurofauna";
@@ -64,18 +64,18 @@ const WORKBENCH_PRESETS: Record<
 
 const MOMENTS = [
   {
-    title: "Ресурсы за реальную практику",
-    text: "Наставник отмечает выполненные задачи занятия — бюджет сразу поступает на счёт команды в Telegram без таблиц и ручного подсчёта.",
+    title: "Ресурсы за учебную практику",
+    text: "Наставник отмечает решённые задачи пары или спринта — бюджет сразу поступает на счёт команды в Telegram без таблиц и ручного подсчёта.",
     sceneKey: "cover-hero",
   },
   {
-    title: "Цена инженерного выбора",
+    title: "Инженерный расчёт и дефицит",
     text: "Тяжёлый узел даёт мощность, но режет скорость: усилить всё сразу нельзя, поэтому команде приходится договариваться о приоритетах сборки.",
     sceneKey: "scene-rubble",
   },
   {
-    title: "Проверка сборки на маршруте",
-    text: "Бросок кубика на общем поле проверяет характеристики аппарата на перевалах, в болотах и на пит-стопах, давая живую фактуру для разбора.",
+    title: "Испытание на общем поле",
+    text: "Бросок кубика проверяет характеристики аппарата на перевалах, в болотах и на пит-стопах, давая живую фактуру для командного разбора.",
     sceneKey: "scene-summit",
   },
 ] as const;
@@ -161,10 +161,10 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
       <header className="atlas-landing-header">
         <div className="atlas-landing-header-inner">
           <a href="/" className="atlas-landing-brand">
-            <span className="atlas-landing-brand-mark">
-              <Mark kind="team" />
+            <span className="atlas-landing-brand-tile">
+              <CuBrandMark size={20} />
             </span>
-            <span>Полевой атлас</span>
+            <span>Спринты ЦУ</span>
           </a>
 
           <nav className="atlas-landing-nav" aria-label="Навигация">
@@ -181,7 +181,7 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
               className="atlas-landing-btn-primary atlas-landing-btn-header"
             >
               <Send className="h-3.5 w-3.5" />
-              <span>Открыть в Telegram</span>
+              <span>Открыть бот</span>
             </a>
           </nav>
         </div>
@@ -189,20 +189,20 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
 
       <main>
         <div className="atlas-landing-container">
-          <section className="atlas-landing-hero" aria-label="Полевой атлас">
+          <section className="atlas-landing-hero" aria-label="Спринты ЦУ">
             <div>
-              <h1 className="atlas-landing-h1">Командные игры в Telegram для инженерных интенсивов</h1>
+              <h1 className="atlas-landing-h1">Игровая платформа для образовательных спринтов ЦУ</h1>
 
               <p className="atlas-landing-lead">
-                Участники получают ресурсы за практику на занятиях, собирают свой аппарат из редких узлов,
-                торгуются между командами и выходят на общее поле. Ведущий ведёт раунд с телефона, а ход гонки
-                транслируется на экран аудитории.
+                Бот и мини-приложение в Telegram, где результаты практики на парах превращаются в ресурсы
+                команды: участники собирают свой аппарат из редких узлов, торгуются на аукционе и соревнуются
+                на общем 3D-поле.
               </p>
 
               <div className="atlas-landing-actions">
                 <a href={botHref} target="_blank" rel="noreferrer" className="atlas-landing-btn-primary">
                   <Send className="h-4 w-4" />
-                  <span>Открыть в Telegram</span>
+                  <span>Открыть бот спринта</span>
                 </a>
                 {onOpenPlayground && (
                   <button type="button" onClick={onOpenPlayground} className="atlas-landing-btn-secondary">
@@ -239,6 +239,9 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
               </div>
 
               <div className="atlas-sculpture-stage">
+                <div className="atlas-sculpture-watermark">
+                  <CuBrandMark size={240} showPips={false} accent="transparent" />
+                </div>
                 <AssemblyStage
                   template={activeTemplate}
                   equipped={activeEquipped}
@@ -285,7 +288,7 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
 
           <section className="atlas-section" aria-label="Интерфейс команды">
             <div className="atlas-section-head">
-              <h2 className="atlas-h2">Весь раунд в телефоне без установки приложений</h2>
+              <h2 className="atlas-h2">Весь спринт в телефоне без установки приложений</h2>
               <p className="atlas-sub">
                 Каждая деталь на витрине доступна в единственном экземпляре: команды считают компромиссы по
                 шести слотам, торгуются за редкие лоты на аукционе и бросают 3D-кубик прямо внутри Telegram.
@@ -353,11 +356,11 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
           <div className="atlas-landing-container">
             <div className="atlas-cinema-head">
               <div className="max-w-2xl">
-                <h2 className="atlas-h2">Общий экран для зала и пульт на телефоне ведущего</h2>
+                <h2 className="atlas-h2">Общий экран для аудитории и пульт ведущего</h2>
                 <p className="atlas-sub">
-                  Табло 16:9 открывается на проекторе без авторизации и в реальном времени показывает броски
-                  кубика, перемещения фишек и ленту торгов, пока ведущий переключает фазы урока и запускает
-                  новые смены в конструкторе.
+                  Табло 16:9 открывается на проекторе без авторизации и синхронно показывает броски кубика,
+                  перемещения фишек и ленту торгов, пока преподаватель или куратор ведёт раунд с телефона и
+                  настраивает смену под свой предмет.
                 </p>
               </div>
               <a href="/?view=projector" className="atlas-cinema-link">
@@ -377,7 +380,7 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
                   />
                 </div>
                 <figcaption className="atlas-cinema-caption">
-                  <strong>Проектор зала 16:9</strong> — Квадрат из 16 клеток событий, Спираль заезда до 30-й
+                  <strong>Экран зала 16:9</strong> — Квадрат из 16 клеток событий, Спираль заезда до 30-й
                   отметки и живая арена бросков.
                 </figcaption>
               </figure>
@@ -386,14 +389,14 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
                 <div className="atlas-cinema-phone">
                   <img
                     src="/landing/studio.webp"
-                    alt="Мобильная студия ведущего: фазы дня, начисление ресурсов и конструктор смен"
+                    alt="Мобильный пульт ведущего: фазы дня, начисление ресурсов и конструктор спринта"
                     width={780}
                     height={1688}
                   />
                 </div>
                 <figcaption className="atlas-cinema-caption">
-                  <strong>Студия ведущего</strong> — начисление с отменой, настройка правил, рассылки в
-                  клиентский бот и конструктор под свой предмет.
+                  <strong>Пульт ведущего</strong> — начисление с отменой, настройка правил, рассылки в
+                  клиентский бот и конструктор новых спринтов.
                 </figcaption>
               </figure>
             </div>
@@ -403,10 +406,10 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
         <div className="atlas-landing-container">
           <section className="atlas-section" aria-label="Как устроен игровой цикл">
             <div className="atlas-section-head">
-              <h2 className="atlas-h2">От задачи на занятии до общего разбора</h2>
+              <h2 className="atlas-h2">От задачи на паре до общего разбора</h2>
               <p className="atlas-sub">
-                Игра связывает учебную практику с командной тактикой и быстро адаптируется под робототехнику,
-                биоинженерию, аэродинамику или продуктовый спринт.
+                Механика связывает учебную практику с командной тактикой и настраивается под робототехнику,
+                биоинженерию, аэродинамику или продуктовый спринт без написания кода.
               </p>
             </div>
 
@@ -431,16 +434,16 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
 
           <section className="atlas-closing" aria-label="Запуск">
             <div className="max-w-xl">
-              <h2 className="atlas-h2">Готово к запуску в аудитории и онлайн</h2>
+              <h2 className="atlas-h2">Запуск в аудиториях ЦУ и онлайн</h2>
               <p className="atlas-sub">
-                Откройте бота в Telegram, изучите интерактивный справочник правил с калькулятором шага или
-                скачайте печатную памятку для ведущих.
+                Откройте бот спринта в Telegram, изучите интерактивный справочник правил с калькулятором шага
+                или скачайте печатную памятку для ведущих.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <a href={botHref} target="_blank" rel="noreferrer" className="atlas-landing-btn-primary">
                 <Send className="h-4 w-4" />
-                <span>Открыть в Telegram</span>
+                <span>Открыть бот спринта</span>
               </a>
               <a href="/guide" className="atlas-landing-btn-secondary">
                 Правила и симулятор
@@ -457,7 +460,11 @@ export function LandingPage({ onOpenPlayground }: { onOpenPlayground?: () => voi
           </section>
 
           <footer className="atlas-footer">
-            <span>Полевой атлас — платформа командных образовательных игр</span>
+            <div className="atlas-footer-brand">
+              <CuFullLogo height={22} accent="#141414" />
+              <span className="atlas-footer-sep" aria-hidden="true" />
+              <span>Игровые спринты</span>
+            </div>
             <div className="atlas-footer-links">
               <a href={botHref} target="_blank" rel="noreferrer" className="atlas-landing-link">
                 Telegram-бот

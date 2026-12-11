@@ -244,7 +244,7 @@ export function TeamGuidePage() {
             <Mark kind="team" />
             <div>
               <div className="text-sm font-extrabold tracking-tight text-fg">
-                Экспедиция Роверов · Полевой атлас
+                Спринты ЦУ · Экспедиция Роверов
               </div>
               <div className="text-xs font-medium text-mu">
                 Руководство по проведению игры и работе с ботами

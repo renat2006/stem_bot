@@ -69,6 +69,8 @@ app.get("/api/health", (c) =>
     version: config.APP_VERSION,
     clients: hub.size,
     bots: { player: Boolean(playerBot), admin: Boolean(adminBot) },
+    botUsername:
+      playerBot && playerBot.botInfo.username !== "stem_player_bot" ? playerBot.botInfo.username : null,
   }),
 );
 

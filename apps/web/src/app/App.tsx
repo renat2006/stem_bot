@@ -1,11 +1,25 @@
-import { type GameSnapshot, type LiveState, resolveLexicon, resolveMissionDay } from "@stem/shared";
+import {
+  type GameSnapshot,
+  type LiveState,
+  ROVER_SPRINT_TEMPLATE,
+  resolveLexicon,
+  resolveMissionDay,
+} from "@stem/shared";
+import { isTMA } from "@tma.js/sdk-react";
 import { Component, lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { toast as sonnerToast, Toaster } from "sonner";
 import { PackIllustration } from "../entities/assembly/index.js";
 import { useLiveGame } from "../entities/game/index.js";
 import { JoinPage } from "../pages/join/index.js";
 import { PlaygroundSheet, TeamDashboardPage } from "../pages/team-dashboard/index.js";
-import { getSurfaceQuery, type RunAction, syncPreferencesToDom, useTelegram } from "../shared/lib/index.js";
+import {
+  getDevUser,
+  getRawInitData,
+  getSurfaceQuery,
+  type RunAction,
+  syncPreferencesToDom,
+  useTelegram,
+} from "../shared/lib/index.js";
 import { Mark, sectorName } from "../shared/ui/index.js";
 import { DevIdentityBar } from "../widgets/dev-identity/index.js";
 import { SettingsSheet } from "../widgets/settings-sheet/index.js";
@@ -22,6 +36,7 @@ const DesignLabPage = lazy(() =>
 const TeamGuidePage = lazy(() =>
   import("../pages/team-guide/index.js").then((m) => ({ default: m.TeamGuidePage })),
 );
+const LandingPage = lazy(() => import("../pages/landing/index.js").then((m) => ({ default: m.LandingPage })));
 
 function hasDesignLabQuery(): boolean {
   if (typeof window === "undefined") return false;
@@ -38,6 +53,47 @@ function hasGuideRoute(): boolean {
 function hasPlaygroundQuery(): boolean {
   if (typeof window === "undefined") return false;
   return new URLSearchParams(window.location.search).has("playground");
+}
+
+function hasPublicLandingRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  const path = window.location.pathname.replace(/\/+$/, "");
+  const params = new URLSearchParams(window.location.search);
+  if (path === "/about" || params.get("view") === "landing") return true;
+  if (path !== "") return false;
+  if (isTMA() || getRawInitData() || getDevUser()) return false;
+  if (
+    params.has("view") ||
+    params.has("surface") ||
+    params.has("design") ||
+    params.has("playground") ||
+    params.has("join")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function PublicLandingShell() {
+  const [playgroundOpen, setPlaygroundOpen] = useState(false);
+
+  useEffect(() => {
+    syncPreferencesToDom();
+    document.documentElement.setAttribute("data-event", "rovers");
+  }, []);
+
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-mu">Загрузка Полевого атласа…</div>}>
+      <Toaster position="top-center" richColors />
+      <LandingPage onOpenPlayground={() => setPlaygroundOpen(true)} />
+      <PlaygroundSheet
+        open={playgroundOpen}
+        onClose={() => setPlaygroundOpen(false)}
+        template={ROVER_SPRINT_TEMPLATE}
+        onToast={(msg) => sonnerToast.success(msg)}
+      />
+    </Suspense>
+  );
 }
 
 function isGameSnapshot(value: unknown): value is GameSnapshot {
@@ -98,6 +154,13 @@ export function App() {
       </Suspense>
     );
   }
+  if (hasPublicLandingRoute()) {
+    return (
+      <AppErrorBoundary>
+        <PublicLandingShell />
+      </AppErrorBoundary>
+    );
+  }
   return (
     <AppErrorBoundary>
       <LiveApp />
@@ -133,6 +196,9 @@ function LiveApp() {
 
   if (!snapshot) {
     if (error) {
+      if (!isTMA() && surfaceQuery === "player" && !getDevUser()) {
+        return <PublicLandingShell />;
+      }
       const openProjectorBoard = () => {
         const url = new URL("/", window.location.origin);
         url.searchParams.set("view", "projector");

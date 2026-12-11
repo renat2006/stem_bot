@@ -299,3 +299,44 @@ test("Цифровое 3D-поле и кубик: бросок капитана 
   await projectorCtx.close();
   await adminCtx.close();
 });
+
+test("Публичный лендинг вне Telegram: интерактивный стенд сборки, 0px overflow на 320–1360px и OpenGraph-превью", async ({
+  browser,
+  request,
+}) => {
+  const ogCover = await request.get("/og-cover.png");
+  expect(ogCover.ok()).toBe(true);
+  expect(ogCover.headers()["content-type"]).toContain("image/png");
+
+  for (const width of [320, 360, 1360]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 840 } });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", {
+        name: "Конструктор командных игр в Telegram для образовательных смен и спринтов",
+      }),
+    ).toBeVisible();
+    const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");
+    expect(ogImage).toBe("https://stem-bot.renat.site/og-cover.png");
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    const arrowText = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("button, a, h1, h2, h3"))
+        .map((el) => el.textContent ?? "")
+        .some((t) => /[→↗►✨]/.test(t)),
+    );
+    expect(arrowText).toBe(false);
+
+    if (width === 1360) {
+      await page.getByRole("button", { name: /Омни-колёса/ }).click();
+      await page.getByRole("tab", { name: "НейроФауна" }).click();
+      await expect(page.getByRole("button", { name: /Крылья феникса/ })).toBeVisible();
+      await page.getByRole("button", { name: "Пробный раунд в браузере" }).click();
+      await expect(page.getByText(/Тренировка/i).first()).toBeVisible();
+    }
+    await ctx.close();
+  }
+});

@@ -86,6 +86,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - uses: actions/attest-build-provenance@v2
+        continue-on-error: true
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}

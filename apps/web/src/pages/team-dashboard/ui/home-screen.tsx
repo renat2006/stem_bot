@@ -189,22 +189,57 @@ export function HomeScreen({
   const f0 = dualForecast[0];
   const trackPct = Math.min(100, Math.round((team.trackPosition / template.trackMax) * 100));
 
+  const currentBriefing = template.dayBriefings.find((b) => b.day === gameState.currentDay);
+  const statusVignetteKind: "summary" | "marketClosed" | "waiting" | null = final
+    ? "summary"
+    : !marketOpen && phase === "market"
+      ? "marketClosed"
+      : phase === "scoring"
+        ? "waiting"
+        : null;
+
   return (
     <div className="space-y-5">
       <section className="space-y-2 rounded-2xl border border-ln bg-sf p-4" aria-label="Что делать сейчас">
-        <p className="text-xs font-bold text-ac">Сейчас · день {gameState.currentDay}</p>
-        <h2 className="atlas-h2">{nextStep}</h2>
-        <p className="text-sm text-mu">{hint}</p>
-        {marketOpen && (
-          <button type="button" className="atlas-quiet" onClick={() => onOpenMarket("all")}>
-            Открыть магазин
-          </button>
-        )}
-        {((physical && phase === "turn") || phase === "summary") && (
-          <button type="button" className="atlas-quiet" onClick={onOpenTrack}>
-            Результаты и поле
-          </button>
-        )}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-xs font-bold text-ac">Сейчас · день {gameState.currentDay}</p>
+            <h2 className="atlas-h2">{nextStep}</h2>
+            <p className="text-sm text-mu">{hint}</p>
+          </div>
+          {statusVignetteKind && (
+            <PackIllustration
+              template={template}
+              kind={statusVignetteKind}
+              label={nextStep}
+              className="h-14 w-14 shrink-0 object-contain"
+            />
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {marketOpen && (
+            <button type="button" className="atlas-quiet" onClick={() => onOpenMarket("all")}>
+              Открыть магазин
+            </button>
+          )}
+          {((physical && phase === "turn") || phase === "summary") && (
+            <button type="button" className="atlas-quiet" onClick={onOpenTrack}>
+              Результаты и поле
+            </button>
+          )}
+          {currentBriefing && (
+            <button
+              type="button"
+              className="atlas-quiet text-xs"
+              onClick={() => {
+                hapticTap();
+                onOpenLore();
+              }}
+            >
+              Сводка Дня {gameState.currentDay}
+            </button>
+          )}
+        </div>
       </section>
       {digitalBoard && (
         <DigitalTurnPanel
@@ -234,6 +269,7 @@ export function HomeScreen({
             <PackIllustration
               template={template}
               kind="hero"
+              sceneKey={currentBriefing?.illustrationKey}
               label={lexicon.objectName}
               className="h-48 w-full object-cover"
             />

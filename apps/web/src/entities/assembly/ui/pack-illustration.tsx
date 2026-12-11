@@ -5,42 +5,55 @@ import { useArtPack } from "../model/use-art-pack.js";
 export function PackIllustration({
   template,
   kind,
+  sceneKey,
   label,
   className,
 }: {
   template: GameTemplate;
   kind: "hero" | "story" | "noTeam" | "waiting" | "marketClosed" | "summary";
+  sceneKey?: string;
   label: string;
   className?: string;
 }) {
   const gridId = useId();
   const pack = useArtPack(template.artPackId ?? template.eventKey);
   const [failed, setFailed] = useState<string>();
+  const scenePath =
+    sceneKey === "cover-hero"
+      ? pack?.covers.hero
+      : sceneKey === "cover-story"
+        ? pack?.covers.story
+        : sceneKey
+          ? pack?.scenes?.[sceneKey]
+          : undefined;
   const path =
-    kind === "hero" ? pack?.covers.hero : kind === "story" ? pack?.covers.story : pack?.emptyStates[kind];
+    scenePath ??
+    (kind === "hero" ? pack?.covers.hero : kind === "story" ? pack?.covers.story : pack?.emptyStates[kind]);
+  const isSceneCover = Boolean(scenePath && sceneKey !== "cover-story");
   const src =
-    template.coverId && (kind === "hero" || kind === "story")
+    template.coverId && !scenePath && (kind === "hero" || kind === "story")
       ? `/api/images/${template.coverId}`
       : path
         ? `/art/${pack?.id}/${path}`
         : "";
 
   if (src && failed !== src) {
-    const isCover = kind === "hero" || kind === "story";
+    const isCover = isSceneCover || kind === "hero" || kind === "story";
+    const isPortraitStory = !isSceneCover && kind === "story";
     return (
       <img
         src={src}
         alt={label}
-        width={kind === "story" ? 1080 : isCover ? 1200 : 512}
-        height={kind === "story" ? 1920 : isCover ? 630 : 512}
+        width={isPortraitStory ? 1080 : isCover ? 1200 : 512}
+        height={isPortraitStory ? 1920 : isCover ? 630 : 512}
         decoding="async"
         loading={kind === "hero" ? "eager" : "lazy"}
         onError={() => setFailed(src)}
         className={
           className ??
-          (kind === "story"
+          (isPortraitStory
             ? "h-52 w-full rounded-2xl border border-ln object-cover object-center"
-            : kind === "hero"
+            : isCover
               ? "w-full rounded-2xl border border-ln object-cover"
               : "mx-auto h-28 w-28 object-contain")
         }

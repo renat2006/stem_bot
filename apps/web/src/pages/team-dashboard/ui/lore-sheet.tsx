@@ -31,7 +31,8 @@ export function LoreBriefingSheet({
         <div className="space-y-4">
           <PackIllustration
             template={template}
-            kind="story"
+            kind={active.day === 0 ? "story" : "hero"}
+            sceneKey={active.illustrationKey}
             label={active.title}
             className="h-44 w-full rounded-2xl border border-ln object-cover"
           />

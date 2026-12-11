@@ -6,7 +6,7 @@ import {
   usesPhysicalBoard,
 } from "@stem/shared";
 import { Award, Check, Circle, Clock, Dices, Flame } from "lucide-react";
-import { AssemblyStage, PartSticker } from "../../../entities/assembly/index.js";
+import { AssemblyStage, PackSymbol, PartSticker } from "../../../entities/assembly/index.js";
 import { StatDeltaList } from "../../../entities/card/index.js";
 import type { GameSnapshot } from "../../../entities/game/index.js";
 import { useCountdown } from "../../../shared/lib/index.js";
@@ -191,6 +191,16 @@ export function ProjectorBoardPage({
                     position: t.trackPosition,
                   }))}
                   lastRoll={gameState.lastDiceRoll ?? null}
+                  renderCellEmblem={(cell) => (
+                    <PackSymbol
+                      template={template}
+                      kind="cell"
+                      id={cell.label}
+                      fallbackId={cell.type}
+                      label={cell.label}
+                      size={40}
+                    />
+                  )}
                 />
                 <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
                   {ranked.map((t) => (

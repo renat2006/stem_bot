@@ -109,6 +109,7 @@ export const ArtPackSchema = z.object({
   currency: z.union([AssetPathSchema, z.literal("")]),
   cells: z.record(z.string(), AssetPathSchema),
   covers: z.object({ hero: AssetPathSchema, story: AssetPathSchema }).partial(),
+  scenes: z.record(z.string(), AssetPathSchema).default({}),
   emptyStates: z.partialRecord(z.enum(["noTeam", "waiting", "marketClosed", "summary"]), AssetPathSchema),
 });
 

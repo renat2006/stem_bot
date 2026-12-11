@@ -20,7 +20,7 @@ import {
   syncPreferencesToDom,
   useTelegram,
 } from "../shared/lib/index.js";
-import { Mark, sectorName } from "../shared/ui/index.js";
+import { CuBrandMark, sectorName } from "../shared/ui/index.js";
 import { DevIdentityBar } from "../widgets/dev-identity/index.js";
 import { SettingsSheet } from "../widgets/settings-sheet/index.js";
 
@@ -83,7 +83,7 @@ function PublicLandingShell() {
   }, []);
 
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-mu">Загрузка Полевого атласа…</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-sm text-mu">Загрузка спринта ЦУ…</div>}>
       <Toaster position="top-center" richColors />
       <LandingPage onOpenPlayground={() => setPlaygroundOpen(true)} />
       <PlaygroundSheet
@@ -208,8 +208,8 @@ function LiveApp() {
         <div className="flex min-h-[var(--tg-viewport-stable-height,100dvh)] items-center justify-center p-6">
           <div className="w-full max-w-md space-y-4 rounded-2xl border border-ln bg-sf p-6 text-center shadow-sm">
             <div className="mx-auto flex w-fit items-center gap-2 text-sm font-extrabold text-fg">
-              <Mark kind="team" />
-              <span>Полевой атлас</span>
+              <CuBrandMark size={20} />
+              <span>Спринты ЦУ</span>
             </div>
             <h1 className="atlas-h2">Откройте кабинет из Telegram</h1>
             <p className="text-sm text-mu">{error}</p>
@@ -232,7 +232,7 @@ function LiveApp() {
     }
     return (
       <div className="flex min-h-[var(--tg-viewport-stable-height,100dvh)] items-center justify-center p-4 text-center text-sm font-medium text-fg">
-        Загрузка Полевого атласа…
+        Загрузка спринта ЦУ…
       </div>
     );
   }
@@ -305,7 +305,7 @@ function LiveApp() {
         <div className="field-spread">
           <aside className="mission-jacket" aria-label="Задача команды">
             <div className="jacket-brand">
-              <Mark kind="team" />
+              <CuBrandMark size={18} />
               <span>{template.title}</span>
             </div>
             <div className="jacket-heading">

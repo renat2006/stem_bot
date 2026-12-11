@@ -314,7 +314,7 @@ test("Публичный лендинг вне Telegram: интерактивн�
     await page.goto("/");
     await expect(
       page.getByRole("heading", {
-        name: "Командные игры в Telegram для инженерных интенсивов",
+        name: "Игровая платформа для образовательных спринтов ЦУ",
       }),
     ).toBeVisible();
     const ogImage = await page.locator('meta[property="og:image"]').getAttribute("content");

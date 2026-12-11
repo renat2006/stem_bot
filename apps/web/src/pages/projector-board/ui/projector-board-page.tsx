@@ -57,7 +57,7 @@ export function ProjectorBoardPage({
         <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[#466353] pb-4">
           <div>
             <p className="text-base font-semibold text-mu">
-              Полевой атлас · {template.title} · День {gameState.currentDay} из {template.totalDays}
+              Спринты ЦУ · {template.title} · День {gameState.currentDay} из {template.totalDays}
             </p>
             <h1 className="mt-1 text-4xl font-extrabold tracking-tight text-fg sm:text-5xl">
               {roundMode === "revealed" && revealedCondition

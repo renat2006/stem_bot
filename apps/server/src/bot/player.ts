@@ -28,9 +28,9 @@ async function renderPlayerHome(userId: number, webAppUrl: string, startPayload?
 
   const eventId = await activeEventId(runtime().db);
   if (!eventId) {
-    const keyboard = new InlineKeyboard().webApp("Открыть Полевой атлас", webAppUrl);
+    const keyboard = new InlineKeyboard().webApp("Открыть Спринты ЦУ", webAppUrl);
     return {
-      text: "<b>Полевой атлас готовится к запуску</b>\nСкоро ведущий откроет вход для команд.",
+      text: "<b>Спринт ЦУ готовится к запуску</b>\nСкоро ведущий откроет вход для команд.",
       keyboard,
     };
   }
@@ -103,7 +103,7 @@ async function renderPlayerHome(userId: number, webAppUrl: string, startPayload?
   }
 
   const lines: string[] = [
-    `<b>Полевой атлас · ${escapeHtml(template.title)}</b>`,
+    `<b>Спринты ЦУ · ${escapeHtml(template.title)}</b>`,
     `День ${event.currentDay} из ${template.totalDays} · ${escapeHtml(phaseLine)}`,
   ];
 

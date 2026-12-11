@@ -241,6 +241,15 @@ jobs:
             curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
               -H "Content-Type: application/json" \
               -d "{\"menu_button\":{\"type\":\"web_app\",\"text\":\"Полевой атлас\",\"web_app\":{\"url\":\"${base}\"}}}" >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setMyName" \
+              -H "Content-Type: application/json" \
+              -d '{"name":"Полевой атлас"}' >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setMyShortDescription" \
+              -H "Content-Type: application/json" \
+              -d '{"short_description":"Командная инженерная игра: сборка аппарата из редких узлов, рынок, аукционы и гонка на 3D-поле."}' >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setMyDescription" \
+              -H "Content-Type: application/json" \
+              -d '{"description":"Командная инженерная игра в Telegram.\n\nЗарабатывайте ресурсы на практических занятиях, собирайте ровер по шести слотам, торгуйтесь с другими командами за редкие детали и проверяйте сборку на общем 3D-поле.\n\nНажмите «Начать», чтобы войти по коду команды или открыть кабинет кнопкой «Полевой атлас» внизу."}' >/dev/null
             curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setMyCommands" \
               -H "Content-Type: application/json" \
               -d '{"commands":[{"command":"start","description":"Кабинет команды и статус"},{"command":"status","description":"Баланс, поле и текущая фаза"},{"command":"story","description":"Задача и легенда дня"},{"command":"faq","description":"Короткая памятка по правилам"},{"command":"playground","description":"Тренировка 3 мин (вне зачёта)"}]}' >/dev/null
@@ -252,6 +261,15 @@ jobs:
             curl -fsS -X POST "https://api.telegram.org/bot${ADMIN_BOT_TOKEN}/setChatMenuButton" \
               -H "Content-Type: application/json" \
               -d "{\"menu_button\":{\"type\":\"web_app\",\"text\":\"Студия смены\",\"web_app\":{\"url\":\"${base}/?surface=admin\"}}}" >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${ADMIN_BOT_TOKEN}/setMyName" \
+              -H "Content-Type: application/json" \
+              -d '{"name":"Полевой атлас · Ведущий"}' >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${ADMIN_BOT_TOKEN}/setMyShortDescription" \
+              -H "Content-Type: application/json" \
+              -d '{"short_description":"Пульт ведущего и конструктор смен: управление раундами, начисление ресурсов, рассылки и баланс."}' >/dev/null
+            curl -fsS -X POST "https://api.telegram.org/bot${ADMIN_BOT_TOKEN}/setMyDescription" \
+              -H "Content-Type: application/json" \
+              -d '{"description":"Пульт ведущего и конструктор игр «Полевой атлас».\n\nУправляйте фазами раунда с телефона, отмечайте результаты занятий, модерируйте рынок и заявки капитанов, отправляйте объявления командам (/msg) и собирайте новые смены за 4 шага (/wizard).\n\nНажмите «Начать» или откройте «Студию смены» кнопкой меню."}' >/dev/null
             curl -fsS -X POST "https://api.telegram.org/bot${ADMIN_BOT_TOKEN}/setMyCommands" \
               -H "Content-Type: application/json" \
               -d '{"commands":[{"command":"start","description":"Пульт живого урока и меню"},{"command":"msg","description":"Написать командам в клиентский бот"},{"command":"pulse","description":"Пульс зала и участники в боте"},{"command":"wizard","description":"Конструктор смены за 4 шага"},{"command":"balance","description":"Советник баланса и Парето"}]}' >/dev/null

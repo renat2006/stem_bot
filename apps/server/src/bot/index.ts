@@ -258,7 +258,8 @@ export async function configureBotDelivery(
 
   if (delivery.webhook) {
     try {
-      await bot.init();
+      const me = await bot.api.getMe();
+      bot.botInfo = me;
       await bot.api.setWebhook(delivery.webhook.url, {
         secret_token: delivery.webhook.secret,
         allowed_updates: ["message", "callback_query"],

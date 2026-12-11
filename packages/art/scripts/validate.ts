@@ -13,6 +13,9 @@ for (const template of DEFAULT_TEMPLATES) {
   if (pack.covers.hero) files.set(pack.covers.hero, { limit: 120000, size: 1200, height: 630, alpha: false });
   if (pack.covers.story)
     files.set(pack.covers.story, { limit: 120000, size: 1080, height: 1920, alpha: false });
+  for (const src of Object.values(pack.scenes ?? {})) {
+    if (src) files.set(src, { limit: 120000, size: 1200, height: 630, alpha: false });
+  }
   if (pack.parts.length) {
     errors.push(...validateArtCoverage(pack, template));
     for (const part of pack.parts) {

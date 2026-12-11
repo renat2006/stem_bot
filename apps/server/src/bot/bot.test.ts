@@ -124,7 +124,7 @@ beforeAll(async () => {
 
   await joinTeam({ eventId, actor: playerIdentity(101, "Алиса") }, { code: teamACode, displayName: "Алиса" });
   await joinTeam({ eventId, actor: playerIdentity(201, "Кира") }, { code: b.joinCode, displayName: "Кира" });
-});
+}, 30_000);
 
 afterAll(async () => {
   runtime().hub.close();

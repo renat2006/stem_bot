@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { type GameTemplate, ROVER_SPRINT_TEMPLATE } from "@stem/shared";
+import { type GameTemplate, GameTemplateSchema, ROVER_SPRINT_TEMPLATE } from "@stem/shared";
 import { eq } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
 import { auctions, captainRequests, cardStock, events, marketListings, teams } from "../../db/schema.js";
@@ -65,7 +65,44 @@ export async function resetEventContent(
 
 export async function ensureActiveEvent(db: Db, demoTeams: boolean): Promise<string> {
   const existing = await activeEventId(db);
-  if (existing) return existing;
+  if (existing) {
+    const [row] = await db.select().from(events).where(eq(events.id, existing));
+    const parsed = row ? GameTemplateSchema.safeParse(row.template) : null;
+    if (row && parsed?.success && parsed.data.id === ROVER_SPRINT_TEMPLATE.id) {
+      const current = parsed.data;
+      const existingCardIds = new Set(current.cards.map((c) => c.id));
+      const missingCards = ROVER_SPRINT_TEMPLATE.cards.filter((c) => !existingCardIds.has(c.id));
+      const existingPerkIds = new Set(current.perks.map((p) => p.id));
+      const missingPerks = ROVER_SPRINT_TEMPLATE.perks.filter((p) => !existingPerkIds.has(p.id));
+      const briefingKeyByDay = new Map(
+        ROVER_SPRINT_TEMPLATE.dayBriefings.map((b) => [b.day, b.illustrationKey]),
+      );
+      const needsBriefingSync = current.dayBriefings.some(
+        (b) => !b.illustrationKey && Boolean(briefingKeyByDay.get(b.day)),
+      );
+      if (missingCards.length > 0 || missingPerks.length > 0 || needsBriefingSync) {
+        const nextTemplate: GameTemplate = {
+          ...current,
+          cards: [...current.cards, ...missingCards],
+          perks: [...current.perks, ...missingPerks],
+          dayBriefings: current.dayBriefings.map((b) => ({
+            ...b,
+            illustrationKey: b.illustrationKey ?? briefingKeyByDay.get(b.day),
+          })),
+        };
+        await db.transaction(async (tx) => {
+          await tx.update(events).set({ template: nextTemplate }).where(eq(events.id, existing));
+          if (missingCards.length > 0) {
+            await tx
+              .insert(cardStock)
+              .values(missingCards.map((card) => ({ eventId: existing, cardId: card.id, left: card.stock })))
+              .onConflictDoNothing();
+          }
+        });
+      }
+    }
+    return existing;
+  }
   const template = ROVER_SPRINT_TEMPLATE;
   const eventId = `evt-${randomUUID()}`;
   await db.transaction(async (tx) => {

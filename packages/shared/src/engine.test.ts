@@ -76,11 +76,18 @@ describe("presets & rover sprint", () => {
     });
   }
 
-  it("rover-sprint-cu has 6 days, 6 engineering slots, and full day briefings", () => {
+  it("rover-sprint-cu has 6 days, 6 engineering slots, 34 balanced parts, 5 perks, and full illustrated briefings", () => {
     expect(ROVER_SPRINT_TEMPLATE.totalDays).toBe(6);
     expect(ROVER_SPRINT_TEMPLATE.objectRig).toBe("rover");
     expect(ROVER_SPRINT_TEMPLATE.slots).toHaveLength(6);
+    expect(ROVER_SPRINT_TEMPLATE.cards).toHaveLength(34);
+    expect(ROVER_SPRINT_TEMPLATE.perks).toHaveLength(5);
     expect(ROVER_SPRINT_TEMPLATE.dayBriefings.length).toBe(7);
+    expect(ROVER_SPRINT_TEMPLATE.dayBriefings.every((b) => Boolean(b.illustrationKey))).toBe(true);
+    const balance = validateGameBalance(ROVER_SPRINT_TEMPLATE);
+    expect(balance.isBalanced).toBe(true);
+    expect(balance.issues).toEqual([]);
+    expect(balance.score).toBe(100);
   });
 });
 

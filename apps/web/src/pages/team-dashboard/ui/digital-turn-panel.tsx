@@ -1,7 +1,7 @@
 import { type CardItem, type GameTemplate, TeamRoundStateSchema } from "@stem/shared";
 import { Check, Compass, Dices, ShieldAlert } from "lucide-react";
 import { useState } from "react";
-import { PartSticker } from "../../../entities/assembly/index.js";
+import { PackSymbol, PartSticker } from "../../../entities/assembly/index.js";
 import { StatDeltaList } from "../../../entities/card/index.js";
 import type { GameSnapshot, TeamWithStats } from "../../../entities/game/index.js";
 import { rollTeamDice, submitTeamBoardChoice } from "../../../features/purchase/index.js";
@@ -147,12 +147,20 @@ export function DigitalTurnPanel({
       className="space-y-3.5 rounded-2xl border-2 border-ac/45 bg-sf p-4"
       aria-label="Результат броска кубика"
     >
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-3">
         <Dice3D
           value={activeTurn.dice}
           rollingKey={activeTurn.rollId}
           size="lg"
           tone={activeTurn.passed || activeTurn.cellType === "mutation" ? "emerald" : "gold"}
+        />
+        <PackSymbol
+          template={template}
+          kind="cell"
+          id={activeTurn.cellLabel}
+          fallbackId={activeTurn.cellType}
+          label={activeTurn.cellLabel}
+          size={40}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">

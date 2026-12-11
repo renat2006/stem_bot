@@ -15,6 +15,8 @@ test("CU Playtest v2: плашка команды и статов, 1 экз. н�
 
   const initial = await (await request.get("/api/game/state", { headers: adminHeaders })).json();
   expect(initial.template.dailyPurchaseLimit).toBe(2);
+  expect(initial.template.cards).toHaveLength(34);
+  expect(initial.template.perks).toHaveLength(5);
   expect(initial.template.cards.every((c: { stock: number }) => c.stock === 1)).toBe(true);
   expect(initial.template.boardCells.slice(0, 6).map((c: { label: string }) => c.label)).toEqual([
     "Старт",

@@ -24,7 +24,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMotionEnabled } from "../lib/preferences.js";
 import { Dice3D } from "./dice-3d.js";
 
@@ -681,6 +681,7 @@ export function TabletopBoard({
   compact = false,
   volumetric = true,
   lastRoll = null,
+  renderCellEmblem,
 }: {
   template: GameTemplate;
   boardTokens: SpiralToken[];
@@ -689,6 +690,7 @@ export function TabletopBoard({
   compact?: boolean;
   volumetric?: boolean;
   lastRoll?: LastDiceRollEvent | null;
+  renderCellEmblem?: (cell: GameTemplate["boardCells"][number]) => ReactNode;
 }) {
   const motionEnabled = useMotionEnabled();
   const cells = template.boardCells;
@@ -965,34 +967,39 @@ export function TabletopBoard({
 
       {selectedCell && (
         <div className="rounded-xl border border-ln bg-sf p-3.5 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="text-sm font-extrabold text-fg">
-              Клетка {selectedCell.position} · {selectedCell.label}
-            </strong>
-            {selectedCell.buyoffCost &&
-              selectedCell.type !== "resource" &&
-              selectedCell.type !== "mutation" && (
-                <span className="rounded-md bg-sf2 px-2 py-0.5 font-bold text-mu tabular-nums">
-                  Откуп: {selectedCell.buyoffCost} {template.currencyName}
-                </span>
+          <div className="flex items-start gap-3">
+            {renderCellEmblem && <div className="shrink-0">{renderCellEmblem(selectedCell)}</div>}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm font-extrabold text-fg">
+                  Клетка {selectedCell.position} · {selectedCell.label}
+                </strong>
+                {selectedCell.buyoffCost &&
+                  selectedCell.type !== "resource" &&
+                  selectedCell.type !== "mutation" && (
+                    <span className="rounded-md bg-sf2 px-2 py-0.5 font-bold text-mu tabular-nums">
+                      Откуп: {selectedCell.buyoffCost} {template.currencyName}
+                    </span>
+                  )}
+              </div>
+              {selectedCell.description && (
+                <p className="mt-1.5 leading-relaxed text-mu">{selectedCell.description}</p>
               )}
+              {liveOutcome && (
+                <p
+                  className={`mt-2 rounded-lg px-2.5 py-1.5 font-bold ${
+                    liveOutcome.passed
+                      ? "bg-pos/14 text-pos"
+                      : liveOutcome.losePartRequired
+                        ? "bg-neg/12 text-neg"
+                        : "bg-warn/15 text-warn"
+                  }`}
+                >
+                  Сейчас для вашей команды: {liveOutcome.summary}
+                </p>
+              )}
+            </div>
           </div>
-          {selectedCell.description && (
-            <p className="mt-1.5 leading-relaxed text-mu">{selectedCell.description}</p>
-          )}
-          {liveOutcome && (
-            <p
-              className={`mt-2 rounded-lg px-2.5 py-1.5 font-bold ${
-                liveOutcome.passed
-                  ? "bg-pos/14 text-pos"
-                  : liveOutcome.losePartRequired
-                    ? "bg-neg/12 text-neg"
-                    : "bg-warn/15 text-warn"
-              }`}
-            >
-              Сейчас для вашей команды: {liveOutcome.summary}
-            </p>
-          )}
         </div>
       )}
     </div>

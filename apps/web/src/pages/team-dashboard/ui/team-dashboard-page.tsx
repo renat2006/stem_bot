@@ -1,6 +1,7 @@
 import { type CardItem, resolveDayEngine, usesPhysicalBoard } from "@stem/shared";
 import { Compass, ShoppingBag, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PackSymbol } from "../../../entities/assembly/index.js";
 import type { GameSnapshot, TeamWithStats } from "../../../entities/game/index.js";
 import { undoLastPurchase } from "../../../features/purchase/index.js";
 import {
@@ -280,6 +281,16 @@ export function TeamDashboardPage({
                   }))}
                   viewerTeam={team}
                   lastRoll={gameState.lastDiceRoll ?? null}
+                  renderCellEmblem={(cell) => (
+                    <PackSymbol
+                      template={template}
+                      kind="cell"
+                      id={cell.label}
+                      fallbackId={cell.type}
+                      label={cell.label}
+                      size={38}
+                    />
+                  )}
                 />
               </>
             ) : (

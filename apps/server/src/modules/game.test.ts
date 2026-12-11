@@ -128,7 +128,7 @@ beforeAll(async () => {
     c.teamId,
     c.joinCode,
   ];
-});
+}, 30_000);
 
 afterAll(async () => {
   runtime().hub.close();

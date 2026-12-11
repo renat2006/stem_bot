@@ -11,22 +11,32 @@
     "olive": "#6F8136",
     "glow": "#F5A623"
   },
+  "baseAppearance": {
+    "chassis": "alu-frame",
+    "drive": "slick-wheels"
+  },
   "rigOverrides": [
     {
       "slotId": "chassis",
       "box": [160, 460, 680, 190],
-      "motion": "none"
+      "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0
     },
     {
       "slotId": "drive",
       "box": [0, 0, 180, 185],
       "z": 4,
       "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0,
       "attach": {
         "parentSlotId": "chassis",
+        "parentAnchor": "drive",
         "parentPoint": [0.18, 0.85],
-        "partPoint": [0.5, 0.42],
-        "parentAnchor": "drive"
+        "partPoint": [0.5, 0.42]
       }
     },
     {
@@ -34,12 +44,15 @@
       "box": [0, 0, 125, 156],
       "z": 3,
       "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0,
       "attach": {
+        "supportAnchors": ["support-sensors-l", "support-sensors-r"],
         "parentSlotId": "chassis",
-        "parentPoint": [0.23, 0.16],
-        "partPoint": [0.5, 0.94],
         "parentAnchor": "sensors",
-        "supportAnchors": ["support-sensors-l", "support-sensors-r"]
+        "parentPoint": [0.23, 0.16],
+        "partPoint": [0.5, 0.94]
       }
     },
     {
@@ -47,12 +60,15 @@
       "box": [0, 0, 165, 148],
       "z": 3,
       "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0,
       "attach": {
+        "supportAnchors": ["support-cargo-l", "support-cargo-r"],
         "parentSlotId": "chassis",
-        "parentPoint": [0.76, 0.13],
-        "partPoint": [0.5, 0.94],
         "parentAnchor": "cargo",
-        "supportAnchors": ["support-cargo-l", "support-cargo-r"]
+        "parentPoint": [0.76, 0.13],
+        "partPoint": [0.5, 0.94]
       }
     },
     {
@@ -60,11 +76,14 @@
       "box": [0, 0, 99, 62],
       "z": 4,
       "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0,
       "attach": {
         "parentSlotId": "chassis",
+        "parentAnchor": "power",
         "parentPoint": [0.48, 0.4],
-        "partPoint": [0.5, 0.72],
-        "parentAnchor": "power"
+        "partPoint": [0.5, 0.72]
       }
     },
     {
@@ -72,20 +91,20 @@
       "box": [0, 0, 57, 45],
       "z": 5,
       "motion": "none",
+      "pivot": [0.5, 0.5],
+      "mirror": false,
+      "rotation": 0,
       "attach": {
         "parentSlotId": "chassis",
+        "parentAnchor": "firmware",
         "parentPoint": [0.58, 0.1],
-        "partPoint": [0.5, 0.88],
-        "parentAnchor": "firmware"
+        "partPoint": [0.5, 0.88]
       }
     }
   ],
   "parts": [
     {
       "cardId": "alu-frame",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 197, 502, 117],
       "anchors": {
         "sensors": [0.23, 0.023],
         "cargo": [0.77, 0.014],
@@ -96,16 +115,16 @@
         "support-cargo-l": [0.655, 0.156],
         "support-cargo-r": [0.885, 0.079]
       },
-      "promptId": "alu-frame",
+      "fragments": [],
       "src": "assets/alu-frame.4d81a6f89889.webp",
       "thumb": "assets/alu-frame-thumb.6ec94e9c4a18.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "alu-frame",
+      "contentBox": [5, 197, 502, 117]
     },
     {
       "cardId": "articulated-deck",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 194, 502, 123],
       "anchors": {
         "sensors": [0.23, 0.167],
         "cargo": [0.77, 0.045],
@@ -116,16 +135,16 @@
         "support-cargo-l": [0.655, 0.118],
         "support-cargo-r": [0.885, 0.11]
       },
-      "promptId": "articulated-deck",
+      "fragments": [],
       "src": "assets/articulated-deck.d61af7f8dee5.webp",
       "thumb": "assets/articulated-deck-thumb.2f1feb1df065.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "articulated-deck",
+      "contentBox": [5, 194, 502, 123]
     },
     {
       "cardId": "titan-exoframe",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 156, 502, 200],
       "anchors": {
         "sensors": [0.23, 0.225],
         "cargo": [0.77, 0.015],
@@ -136,223 +155,431 @@
         "support-cargo-l": [0.655, 0.08],
         "support-cargo-r": [0.885, 0.235]
       },
-      "promptId": "titan-exoframe",
+      "fragments": [],
       "src": "assets/titan-exoframe.9e0ba7b8776b.webp",
       "thumb": "assets/titan-exoframe-thumb.59699b981a69.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "titan-exoframe",
+      "contentBox": [5, 156, 502, 200]
     },
     {
       "cardId": "slick-wheels",
-      "width": 512,
-      "height": 512,
-      "contentBox": [11, 5, 489, 502],
+      "additionalMounts": [[0.82, 0.85]],
       "anchors": {},
-      "promptId": "slick-wheels",
+      "fragments": [],
       "src": "assets/slick-wheels.7a6f37214132.webp",
       "thumb": "assets/slick-wheels-thumb.53c60aa3aefe.webp",
-      "fragments": [],
-      "additionalMounts": [[0.82, 0.85]]
+      "width": 512,
+      "height": 512,
+      "promptId": "slick-wheels",
+      "contentBox": [11, 5, 489, 502]
     },
     {
       "cardId": "printed-lug-wheels",
-      "width": 512,
-      "height": 512,
-      "contentBox": [9, 5, 494, 502],
+      "additionalMounts": [[0.82, 0.85]],
       "anchors": {},
-      "promptId": "printed-lug-wheels",
+      "fragments": [],
       "src": "assets/printed-lug-wheels.37d994193232.webp",
       "thumb": "assets/printed-lug-wheels-thumb.18db2d5fca86.webp",
-      "fragments": [],
-      "additionalMounts": [[0.82, 0.85]]
+      "width": 512,
+      "height": 512,
+      "promptId": "printed-lug-wheels",
+      "contentBox": [9, 5, 494, 502]
     },
     {
       "cardId": "klann-walker",
-      "width": 512,
-      "height": 512,
-      "contentBox": [10, 5, 492, 502],
+      "additionalMounts": [[0.82, 0.85]],
       "anchors": {},
-      "promptId": "klann-walker",
+      "fragments": [],
       "src": "assets/klann-walker.9bd08d53ecfb.webp",
       "thumb": "assets/klann-walker-thumb.b50db32fbb76.webp",
-      "fragments": [],
-      "additionalMounts": [[0.82, 0.85]]
+      "width": 512,
+      "height": 512,
+      "promptId": "klann-walker",
+      "contentBox": [10, 5, 492, 502]
     },
     {
       "cardId": "ir-line-array",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 207, 502, 97],
       "anchors": {},
-      "promptId": "ir-line-array",
+      "fragments": [],
       "src": "assets/ir-line-array.a21fd7b0b14d.webp",
       "thumb": "assets/ir-line-array-thumb.7de0f604d23f.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "ir-line-array",
+      "contentBox": [5, 207, 502, 97]
     },
     {
       "cardId": "tof-bumper",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 121, 502, 270],
       "anchors": {},
-      "promptId": "tof-bumper",
+      "fragments": [],
       "src": "assets/tof-bumper.ea0d404c5f27.webp",
       "thumb": "assets/tof-bumper-thumb.f3205df32292.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "tof-bumper",
+      "contentBox": [5, 121, 502, 270]
     },
     {
       "cardId": "high-current-bec",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 47, 502, 418],
       "anchors": {},
-      "promptId": "high-current-bec",
+      "fragments": [],
       "src": "assets/high-current-bec.0aa8b3ed934d.webp",
       "thumb": "assets/high-current-bec-thumb.f287cc07e4d5.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "high-current-bec",
+      "contentBox": [5, 47, 502, 418]
     },
     {
       "cardId": "regen-cell-pack",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 110, 502, 291],
       "anchors": {},
-      "promptId": "regen-cell-pack",
+      "fragments": [],
       "src": "assets/regen-cell-pack.470968b7ac10.webp",
       "thumb": "assets/regen-cell-pack-thumb.089da8577126.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "regen-cell-pack",
+      "contentBox": [5, 110, 502, 291]
     },
     {
       "cardId": "cargo-tray",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 140, 502, 232],
       "anchors": {},
-      "promptId": "cargo-tray",
+      "fragments": [],
       "src": "assets/cargo-tray.220e1356c5ba.webp",
       "thumb": "assets/cargo-tray-thumb.c8ecce15a944.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "cargo-tray",
+      "contentBox": [5, 140, 502, 232]
     },
     {
       "cardId": "gyro-cradle",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 72, 502, 367],
       "anchors": {},
-      "promptId": "gyro-cradle",
+      "fragments": [],
       "src": "assets/gyro-cradle.fff2d7412b20.webp",
       "thumb": "assets/gyro-cradle-thumb.77bb51240d5b.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "gyro-cradle",
+      "contentBox": [5, 72, 502, 367]
     },
     {
       "cardId": "scissor-lift-arm",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 100, 502, 312],
       "anchors": {},
-      "promptId": "scissor-lift-arm",
+      "fragments": [],
       "src": "assets/scissor-lift-arm.d3f668832da1.webp",
       "thumb": "assets/scissor-lift-arm-thumb.544cb0e4f754.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "scissor-lift-arm",
+      "contentBox": [5, 100, 502, 312]
     },
     {
       "cardId": "rc-sketch",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 11, 502, 489],
       "anchors": {},
-      "promptId": "rc-sketch",
+      "fragments": [],
       "src": "assets/rc-sketch.eca3dbdd930e.webp",
       "thumb": "assets/rc-sketch-thumb.cedb9bfb680c.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "rc-sketch",
+      "contentBox": [5, 11, 502, 489]
     },
     {
       "cardId": "pid-line-core",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 93, 502, 326],
       "anchors": {},
-      "promptId": "pid-line-core",
+      "fragments": [],
       "src": "assets/pid-line-core.c29c1ebfc805.webp",
       "thumb": "assets/pid-line-core-thumb.e12535d68da4.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "pid-line-core",
+      "contentBox": [5, 93, 502, 326]
     },
     {
       "cardId": "adaptive-torque-os",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 94, 502, 324],
       "anchors": {},
-      "promptId": "adaptive-torque-os",
+      "fragments": [],
       "src": "assets/adaptive-torque-os.dfbf20fbb6ac.webp",
       "thumb": "assets/adaptive-torque-os-thumb.fcedc86b7757.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "adaptive-torque-os",
+      "contentBox": [5, 94, 502, 324]
     },
     {
       "cardId": "kevlar-tracks",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 63, 502, 385],
+      "additionalMounts": [[0.82, 0.85]],
       "anchors": {},
-      "promptId": "kevlar-tracks",
+      "fragments": [],
       "src": "assets/kevlar-tracks.11f2f3f5727b.webp",
       "thumb": "assets/kevlar-tracks-thumb.4799a9b28412.webp",
-      "fragments": [],
-      "additionalMounts": [[0.82, 0.85]]
+      "width": 512,
+      "height": 512,
+      "promptId": "kevlar-tracks",
+      "contentBox": [5, 63, 502, 385]
     },
     {
       "cardId": "stereo-lidar",
-      "width": 512,
-      "height": 512,
-      "contentBox": [85, 5, 342, 502],
       "anchors": {},
-      "promptId": "stereo-lidar",
+      "fragments": [],
       "src": "assets/stereo-lidar.f14f7f2f3601.webp",
       "thumb": "assets/stereo-lidar-thumb.1ccac811bdb9.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "stereo-lidar",
+      "contentBox": [85, 5, 342, 502]
     },
     {
       "cardId": "li-ion-2s",
-      "width": 512,
-      "height": 512,
-      "contentBox": [5, 123, 502, 266],
       "anchors": {},
-      "promptId": "li-ion-2s",
+      "fragments": [],
       "src": "assets/li-ion-2s.4c1eca21e4ce.webp",
       "thumb": "assets/li-ion-2s-thumb.40c98d7cf7ce.webp",
-      "fragments": []
+      "width": 512,
+      "height": 512,
+      "promptId": "li-ion-2s",
+      "contentBox": [5, 123, 502, 266]
+    },
+    {
+      "cardId": "tubular-rollcage",
+      "anchors": {
+        "sensors": [0.23, 0.08],
+        "cargo": [0.77, 0.06],
+        "firmware": [0.46, 0.22],
+        "power": [0.53, 0.58],
+        "support-sensors-l": [0.16, 0.16],
+        "support-sensors-r": [0.3, 0.18],
+        "support-cargo-l": [0.655, 0.15],
+        "support-cargo-r": [0.885, 0.14]
+      },
+      "fragments": [],
+      "src": "assets/tubular-rollcage.764c86d63062.webp",
+      "thumb": "assets/tubular-rollcage-thumb.d92aeac07e02.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "tubular-rollcage",
+      "contentBox": [30, 204, 451, 103]
+    },
+    {
+      "cardId": "carbon-monocoque",
+      "anchors": {
+        "sensors": [0.24, 0.14],
+        "cargo": [0.76, 0.08],
+        "firmware": [0.46, 0.24],
+        "power": [0.53, 0.58],
+        "support-sensors-l": [0.17, 0.24],
+        "support-sensors-r": [0.31, 0.2],
+        "support-cargo-l": [0.655, 0.14],
+        "support-cargo-r": [0.885, 0.16]
+      },
+      "fragments": [],
+      "src": "assets/carbon-monocoque.785e9ccc9897.webp",
+      "thumb": "assets/carbon-monocoque-thumb.a62af3a7fea8.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "carbon-monocoque",
+      "contentBox": [30, 209, 451, 93]
+    },
+    {
+      "cardId": "rocker-bogie-chassis",
+      "anchors": {
+        "sensors": [0.23, 0.12],
+        "cargo": [0.77, 0.06],
+        "firmware": [0.45, 0.22],
+        "power": [0.53, 0.56],
+        "support-sensors-l": [0.16, 0.22],
+        "support-sensors-r": [0.3, 0.2],
+        "support-cargo-l": [0.655, 0.12],
+        "support-cargo-r": [0.885, 0.15]
+      },
+      "fragments": [],
+      "src": "assets/rocker-bogie-chassis.3c9e712e5649.webp",
+      "thumb": "assets/rocker-bogie-chassis-thumb.a91fc2bf4cff.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "rocker-bogie-chassis",
+      "contentBox": [30, 207, 451, 97]
+    },
+    {
+      "cardId": "geared-hub-wheels",
+      "additionalMounts": [[0.82, 0.85]],
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/geared-hub-wheels.ed041973a50c.webp",
+      "thumb": "assets/geared-hub-wheels-thumb.9e4b38bebf35.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "geared-hub-wheels",
+      "contentBox": [30, 30, 451, 451]
+    },
+    {
+      "cardId": "mecanum-omni-drive",
+      "additionalMounts": [[0.82, 0.85]],
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/mecanum-omni-drive.1bbb401d1d64.webp",
+      "thumb": "assets/mecanum-omni-drive-thumb.c6dd5fba91ad.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "mecanum-omni-drive",
+      "contentBox": [30, 31, 451, 450]
+    },
+    {
+      "cardId": "imu-compass-pod",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/imu-compass-pod.dd8f245802df.webp",
+      "thumb": "assets/imu-compass-pod-thumb.fde1ac4e68f3.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "imu-compass-pod",
+      "contentBox": [35, 30, 441, 451]
+    },
+    {
+      "cardId": "optical-beacon-cam",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/optical-beacon-cam.fe51aa4b02db.webp",
+      "thumb": "assets/optical-beacon-cam-thumb.86315e75c289.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "optical-beacon-cam",
+      "contentBox": [104, 30, 304, 451]
+    },
+    {
+      "cardId": "thermal-radar-mast",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/thermal-radar-mast.239fb511b203.webp",
+      "thumb": "assets/thermal-radar-mast-thumb.0d72cc9d2b26.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "thermal-radar-mast",
+      "contentBox": [133, 30, 246, 451]
+    },
+    {
+      "cardId": "supercap-booster",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/supercap-booster.d8b6be40ba29.webp",
+      "thumb": "assets/supercap-booster-thumb.2dce9ffbebe8.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "supercap-booster",
+      "contentBox": [30, 148, 451, 215]
+    },
+    {
+      "cardId": "graphene-solid-pack",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/graphene-solid-pack.f7477c750ad5.webp",
+      "thumb": "assets/graphene-solid-pack-thumb.b6eae4e074ee.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "graphene-solid-pack",
+      "contentBox": [30, 141, 451, 229]
+    },
+    {
+      "cardId": "aero-fairing-pod",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/aero-fairing-pod.7afa8241c054.webp",
+      "thumb": "assets/aero-fairing-pod-thumb.32d9a5950c74.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "aero-fairing-pod",
+      "contentBox": [30, 165, 451, 181]
+    },
+    {
+      "cardId": "magnetic-clamp-bay",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/magnetic-clamp-bay.56ef77d38a74.webp",
+      "thumb": "assets/magnetic-clamp-bay-thumb.e32a20ea2c3a.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "magnetic-clamp-bay",
+      "contentBox": [30, 139, 451, 233]
+    },
+    {
+      "cardId": "winch-anchor-crane",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/winch-anchor-crane.351f20ba28c5.webp",
+      "thumb": "assets/winch-anchor-crane-thumb.e4acb5788fcb.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "winch-anchor-crane",
+      "contentBox": [30, 115, 451, 281]
+    },
+    {
+      "cardId": "load-balance-pwm",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/load-balance-pwm.c08698903444.webp",
+      "thumb": "assets/load-balance-pwm-thumb.dfb4ad1c0aa9.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "load-balance-pwm",
+      "contentBox": [30, 149, 451, 214]
+    },
+    {
+      "cardId": "neural-slam-autopilot",
+      "anchors": {},
+      "fragments": [],
+      "src": "assets/neural-slam-autopilot.723cdc9c6b47.webp",
+      "thumb": "assets/neural-slam-autopilot-thumb.49a50f1a224e.webp",
+      "width": 512,
+      "height": 512,
+      "promptId": "neural-slam-autopilot",
+      "contentBox": [30, 111, 451, 290]
     }
   ],
   "perks": {
     "fast-courier": "assets/fast-courier.89c4d7af639a.webp",
-    "all-terrain-rig": "assets/all-terrain-rig.18db2d5fca86.webp",
-    "heavy-logistics": "assets/heavy-logistics.75e88e143ab6.webp"
+    "all-terrain-rig": "assets/perk-all-terrain-rig.aa7224b1c119.webp",
+    "heavy-logistics": "assets/heavy-logistics.75e88e143ab6.webp",
+    "balanced-telemetry": "assets/perk-balanced-telemetry.2bf78f5be347.webp",
+    "overdrive-boost": "assets/perk-overdrive-boost.3ef68df48900.webp"
   },
   "stats": {
     "speed": "assets/speed.fffb1b2687f7.webp",
     "traction": "assets/traction.2c45a59ffaa1.webp",
     "payload": "assets/payload.77bb51240d5b.webp"
   },
-  "currency": "assets/energy.40c98d7cf7ce.webp",
+  "currency": "assets/currency-gear.dfff516cce43.webp",
   "cells": {
-    "start": "assets/start.6ec94e9c4a18.webp",
-    "mutation": "assets/apex.a6c9cced765a.webp",
-    "challenge": "assets/challenge.f4454c1148fb.webp",
-    "resource": "assets/resource.40c98d7cf7ce.webp",
-    "catastrophe": "assets/catastrophe.b50db32fbb76.webp",
-    "apex": "assets/apex.a6c9cced765a.webp"
+    "start": "assets/cell-start.6125c156e9a8.webp",
+    "mutation": "assets/cell-pitstop.b194ffcc46b4.webp",
+    "challenge": "assets/cell-boost.0cf8d2ae66ea.webp",
+    "resource": "assets/cell-workshop.4f7860d99819.webp",
+    "catastrophe": "assets/cell-rubble.c4d9444e18a2.webp",
+    "apex": "assets/cell-upgrade.2c45467037a3.webp",
+    "workshop": "assets/cell-workshop.4f7860d99819.webp",
+    "pitstop": "assets/cell-pitstop.b194ffcc46b4.webp",
+    "boost": "assets/cell-boost.0cf8d2ae66ea.webp",
+    "rubble": "assets/cell-rubble.c4d9444e18a2.webp",
+    "swamp": "assets/cell-swamp.fb2ea533013f.webp",
+    "upgrade": "assets/cell-upgrade.2c45467037a3.webp"
   },
   "covers": {
     "hero": "assets/kit-hero.8c45341bfb6d.webp",
     "story": "assets/kit-story.dff39a0e1ea7.webp"
   },
-  "emptyStates": {
-    "noTeam": "assets/state-noTeam.4d81a6f89889.webp",
-    "waiting": "assets/state-waiting.eca3dbdd930e.webp",
-    "marketClosed": "assets/state-marketClosed.220e1356c5ba.webp",
-    "summary": "assets/state-summary.9e0ba7b8776b.webp"
+  "scenes": {
+    "scene-corridor": "assets/scene-corridor.9a67685deb68.webp",
+    "scene-rubble": "assets/scene-rubble.455c2580d343.webp",
+    "scene-dunes": "assets/scene-dunes.4bd8301ce0ba.webp",
+    "scene-basalt": "assets/scene-basalt.6cc30caf1c0a.webp",
+    "scene-summit": "assets/scene-summit.b4655fac2e96.webp"
   },
-  "baseAppearance": {
-    "chassis": "alu-frame",
-    "drive": "slick-wheels"
+  "emptyStates": {
+    "noTeam": "assets/state-noTeam.3dc4972df9aa.webp",
+    "waiting": "assets/state-waiting.a70ff88638be.webp",
+    "marketClosed": "assets/state-marketClosed.1b65d421556a.webp",
+    "summary": "assets/state-summary.28c473283873.webp"
   }
 }

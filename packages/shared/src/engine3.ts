@@ -115,8 +115,12 @@ const DEFAULT_LEXICONS: Record<GameTemplate["eventKey"], TemplateLexicon> = {
 export const BUILTIN_CARD_TAGS: Record<string, { tag: string; badgeLabel: string; load: number }> = {
   "kevlar-tracks": { tag: "tracked", badgeLabel: "Траки: траверс осыпи", load: 1 },
   "klann-walker": { tag: "tracked", badgeLabel: "Шагающий ход: траверс", load: 1 },
+  "rocker-bogie-chassis": { tag: "tracked", badgeLabel: "Рокер-Боги: траверс", load: 1 },
   "stereo-lidar": { tag: "autonomous", badgeLabel: "Лидар: слепой коридор", load: 1 },
+  "thermal-radar-mast": { tag: "autonomous", badgeLabel: "Радар: слепой коридор", load: 1 },
+  "neural-slam-autopilot": { tag: "autonomous", badgeLabel: "SLAM: автопилот", load: 1 },
   "scissor-lift-arm": { tag: "lift", badgeLabel: "Манипулятор: шлюз", load: 1 },
+  "winch-anchor-crane": { tag: "lift", badgeLabel: "Лебёдка: крутой шлюз", load: 1 },
   "phoenix-wings": { tag: "flight", badgeLabel: "Крылья: перелёт каньона", load: 1 },
   "turtle-shell": { tag: "armor", badgeLabel: "Панцирь: защита в засуху", load: 1 },
   "reinforced-hull": { tag: "stormproof", badgeLabel: "Купол: вход в турбулентность", load: 1 },

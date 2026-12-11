@@ -133,7 +133,7 @@ if (playerBot) {
   configureBotDelivery(playerBot, {
     webhook: playerWebhook,
     polling: allowPolling,
-    menuButton: { text: "Полевой атлас", url: config.webAppUrl },
+    menuButton: { text: "Спринты ЦУ", url: config.webAppUrl },
     commands: [
       { command: "start", description: "Кабинет команды и статус" },
       { command: "status", description: "Баланс, поле и текущая фаза" },
@@ -150,7 +150,7 @@ if (adminBot) {
   configureBotDelivery(adminBot, {
     webhook: adminWebhook,
     polling: allowPolling,
-    menuButton: { text: "Студия смены", url: config.adminWebAppUrl },
+    menuButton: { text: "Пульт спринта", url: config.adminWebAppUrl },
     commands: [
       { command: "start", description: "Пульт живого урока и меню" },
       { command: "msg", description: "Написать командам в клиентский бот" },
